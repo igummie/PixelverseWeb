@@ -33,7 +33,7 @@ export function createAssetsLoaderController({ state, settings, elements, callba
 
   // color normalization moved to utils; use utils.normalizeTint
 
-  function buildTintedSeedSprite(image, texture, tintHex, tintAlpha = 0.35) {
+  function buildTintedSeedSprite(image, texture, tintHex, tintAlpha = 0.35, opacity = 1) {
     const width = Math.max(1, Math.floor(Number(texture?.w) || TILE_SIZE));
     const height = Math.max(1, Math.floor(Number(texture?.h) || TILE_SIZE));
     const sourceX = Math.floor(Number(texture?.x) || 0);
@@ -48,17 +48,24 @@ export function createAssetsLoaderController({ state, settings, elements, callba
     spriteCtx.drawImage(image, sourceX, sourceY, width, height, 0, 0, width, height);
 
     const tintColor = utils.normalizeTint(tintHex);
-    if (!tintColor) {
-      return spriteCanvas;
+    if (tintColor) {
+      spriteCtx.globalCompositeOperation = "source-atop";
+      const alpha = Number(tintAlpha);
+      spriteCtx.globalAlpha = Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 0.35;
+      spriteCtx.fillStyle = tintColor;
+      spriteCtx.fillRect(0, 0, width, height);
+      spriteCtx.globalAlpha = 1;
+      spriteCtx.globalCompositeOperation = "source-over";
     }
 
-    spriteCtx.globalCompositeOperation = "source-atop";
-    const alpha = Number(tintAlpha);
-    spriteCtx.globalAlpha = Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 0.35;
-    spriteCtx.fillStyle = tintColor;
-    spriteCtx.fillRect(0, 0, width, height);
-    spriteCtx.globalAlpha = 1;
-    spriteCtx.globalCompositeOperation = "source-over";
+    const clampedOpacity = Number.isFinite(Number(opacity)) ? Math.max(0, Math.min(1, Number(opacity))) : 1;
+    if (clampedOpacity < 1) {
+      // scale down the whole sprite's alpha channel to make it partially transparent
+      spriteCtx.globalCompositeOperation = "destination-in";
+      spriteCtx.fillStyle = `rgba(0,0,0,${clampedOpacity})`;
+      spriteCtx.fillRect(0, 0, width, height);
+      spriteCtx.globalCompositeOperation = "source-over";
+    }
 
     return spriteCanvas;
   }
@@ -72,7 +79,7 @@ export function createAssetsLoaderController({ state, settings, elements, callba
       if (!image || !texture || typeof texture !== "object") {
         continue;
       }
-      preparedLayers.push({ image, texture, tint: layer?.TINT || "", tintAlpha: layer?.TINT_ALPHA });
+      preparedLayers.push({ image, texture, tint: layer?.TINT || "", tintAlpha: layer?.TINT_ALPHA, opacity: layer?.OPACITY });
     }
     if (!preparedLayers.length) {
       return null;
@@ -89,7 +96,7 @@ export function createAssetsLoaderController({ state, settings, elements, callba
     }
     spriteCtx.imageSmoothingEnabled = false;
     for (const layer of preparedLayers) {
-      const layerSprite = buildTintedSeedSprite(layer.image, layer.texture, layer.tint, layer.tintAlpha);
+      const layerSprite = buildTintedSeedSprite(layer.image, layer.texture, layer.tint, layer.tintAlpha, layer.opacity ?? 1);
       spriteCtx.drawImage(layerSprite, 0, 0, width, height);
     }
     return spriteCanvas;
@@ -253,6 +260,7 @@ export function createAssetsLoaderController({ state, settings, elements, callba
             ...layer,
             ATLAS_ID: String(layer.ATLAS_ID ?? seed.SEED_ATLAS_ID).trim().toLowerCase(),
             TINT_ALPHA: Math.max(0, Math.min(1, Number(layer.TINT_ALPHA ?? 0.35) || 0)),
+            OPACITY: Number.isFinite(Number(layer.OPACITY)) ? Math.max(0, Math.min(1, Number(layer.OPACITY))) : 1,
           }));
       }
       state.seedDefs.set(normalizedSeedId, seed);
@@ -635,14 +643,16 @@ export function createAssetsLoaderController({ state, settings, elements, callba
       return null;
     }
 
-    const tint = String(seed?.TREE?.TINT || "");
-    const cacheKey = JSON.stringify({ atlasId, texture, tint });
+    // parts can override the seed's tree tint; fall back to the legacy shared TREE.TINT
+    const tint = String(part?.TINT || seed?.TREE?.TINT || "");
+    const opacity = part?.OPACITY;
+    const cacheKey = JSON.stringify({ atlasId, texture, tint, opacity });
     const cached = state.treeSpriteCache.get(cacheKey);
     if (cached) {
       return cached;
     }
 
-    const sprite = buildTintedSeedSprite(image, texture, tint);
+    const sprite = buildTintedSeedSprite(image, texture, tint, 0.35, opacity ?? 1);
     state.treeSpriteCache.set(cacheKey, sprite);
     return sprite;
   }

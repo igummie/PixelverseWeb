@@ -62,6 +62,7 @@
                   <th>Rect</th>
                   <th>Tint</th>
                   <th>Strength</th>
+                  <th>Opacity</th>
                   <th></th>
                 </tr>
               </thead>
@@ -134,6 +135,7 @@
                 <th>Part</th>
                 <th>Atlas</th>
                 <th>Rect</th>
+                <th>Tint (overrides TREE.TINT)</th>
               </tr>
             </thead>
             <tbody id="stageTableBody"></tbody>
@@ -273,6 +275,7 @@
       function normalizeSeedLayer(layer, fallback = {}) {
         const rect = layer?.ATLAS_TEXTURE ?? fallback.ATLAS_TEXTURE ?? { x: 0, y: 0, w: 16, h: 16 };
         const tintAlpha = Number(layer?.TINT_ALPHA ?? fallback.TINT_ALPHA ?? 0.35);
+        const opacity = Number(layer?.OPACITY ?? fallback.OPACITY ?? 1);
         return {
           ATLAS_ID: normalizeAtlasId(layer?.ATLAS_ID ?? fallback.ATLAS_ID ?? SEED_PICKER_ATLAS_ID),
           ATLAS_TEXTURE: {
@@ -283,6 +286,7 @@
           },
           TINT: normalizeTint(layer?.TINT ?? fallback.TINT ?? ""),
           TINT_ALPHA: Number.isFinite(tintAlpha) ? Math.max(0, Math.min(1, tintAlpha)) : 0.35,
+          OPACITY: Number.isFinite(opacity) ? Math.max(0, Math.min(1, opacity)) : 1,
         };
       }
 
@@ -425,6 +429,8 @@
             w: Math.max(1, Number.parseInt(part?.ATLAS_TEXTURE?.w ?? fallback.ATLAS_TEXTURE.w, 10) || 16),
             h: Math.max(1, Number.parseInt(part?.ATLAS_TEXTURE?.h ?? fallback.ATLAS_TEXTURE.h, 10) || 16),
           },
+          // own tint overrides the seed's shared TREE.TINT when set
+          TINT: normalizeTint(part?.TINT ?? fallback.TINT ?? ""),
         };
       }
 
@@ -528,7 +534,8 @@
 
       function renderStageRows(seed) {
         stageTableBody.innerHTML = "";
-        for (const [label, part] of [["Stalk", seed.TREE.STALK], ["Leaves", seed.TREE.LEAVES]]) {
+        for (const [label, partKey] of [["Stalk", "STALK"], ["Leaves", "LEAVES"]]) {
+          const part = seed.TREE[partKey];
           const tr = document.createElement("tr");
 
           const s = document.createElement("td");
@@ -543,6 +550,31 @@
           const rect = part.ATLAS_TEXTURE || { x: 0, y: 0, w: 16, h: 16 };
           r.textContent = `${rect.x},${rect.y},${rect.w},${rect.h}`;
           tr.append(r);
+
+          const t = document.createElement("td");
+          const tintColorInput = document.createElement("input");
+          tintColorInput.type = "color";
+          tintColorInput.value = /^#[0-9a-f]{6}$/i.test(part.TINT) ? part.TINT : "#ffffff";
+          tintColorInput.title = `Own tint for ${label}; falls back to TREE.TINT when cleared`;
+          const clearTintBtn = document.createElement("button");
+          clearTintBtn.type = "button";
+          clearTintBtn.className = "secondary";
+          clearTintBtn.textContent = "Clear";
+          clearTintBtn.disabled = !part.TINT;
+          tintColorInput.addEventListener("input", () => {
+            part.TINT = normalizeTint(tintColorInput.value);
+            clearTintBtn.disabled = !part.TINT;
+            updateJsonOutput();
+            renderSeedCards();
+          });
+          clearTintBtn.addEventListener("click", () => {
+            part.TINT = "";
+            clearTintBtn.disabled = true;
+            updateJsonOutput();
+            renderSeedCards();
+          });
+          t.append(tintColorInput, clearTintBtn);
+          tr.append(t);
 
           stageTableBody.append(tr);
         }
@@ -596,6 +628,25 @@
           });
           strengthCell.append(strengthInput);
           row.append(strengthCell);
+
+          const opacityCell = document.createElement("td");
+          const opacityInput = document.createElement("input");
+          opacityInput.type = "number";
+          opacityInput.min = "0";
+          opacityInput.max = "1";
+          opacityInput.step = "0.05";
+          opacityInput.value = String(layer.OPACITY ?? 1);
+          opacityInput.title = `Overall transparency for layer ${index + 1}; 1 is fully opaque, 0 is invisible`;
+          opacityInput.addEventListener("input", () => {
+            const parsed = Number(opacityInput.value);
+            layer.OPACITY = Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : 1;
+            opacityInput.value = String(layer.OPACITY);
+            syncLegacySeedFields(seed);
+            updateJsonOutput();
+            renderSeedCards();
+          });
+          opacityCell.append(opacityInput);
+          row.append(opacityCell);
 
           const actionsCell = document.createElement("td");
           for (const [label, change] of [["Up", -1], ["Down", 1]]) {
@@ -763,8 +814,9 @@
         });
       }
 
-      // draws the stalk then overlays the leaves on top, in that fixed order,
-      // regardless of which atlas image promise resolves first.
+      // draws the stalk then overlays the leaves in that fixed order,
+      // regardless of which atlas image promise resolves first. Each part
+      // can override the seed's shared TREE.TINT with its own TINT.
       async function drawTreePreview(canvas, seed) {
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
@@ -772,8 +824,10 @@
         ctx.fillStyle = "#020617";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        await drawTexturePreviewAwaited(canvas, seed.TREE.STALK.ATLAS_ID, seed.TREE.STALK.ATLAS_TEXTURE, seed.TREE.TINT, false);
-        await drawTexturePreviewAwaited(canvas, seed.TREE.LEAVES.ATLAS_ID, seed.TREE.LEAVES.ATLAS_TEXTURE, seed.TREE.TINT, false);
+        const stalkTint = seed.TREE.STALK.TINT || seed.TREE.TINT;
+        const leavesTint = seed.TREE.LEAVES.TINT || seed.TREE.TINT;
+        await drawTexturePreviewAwaited(canvas, seed.TREE.STALK.ATLAS_ID, seed.TREE.STALK.ATLAS_TEXTURE, stalkTint, false);
+        await drawTexturePreviewAwaited(canvas, seed.TREE.LEAVES.ATLAS_ID, seed.TREE.LEAVES.ATLAS_TEXTURE, leavesTint, false);
       }
 
       async function drawSeedPreview(canvas, seed) {
@@ -783,11 +837,11 @@
         ctx.fillStyle = "#020617";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         for (const layer of seed.SEED_LAYERS || []) {
-          await drawTexturePreviewAwaited(canvas, layer.ATLAS_ID, layer.ATLAS_TEXTURE, layer.TINT, false, layer.TINT_ALPHA);
+          await drawTexturePreviewAwaited(canvas, layer.ATLAS_ID, layer.ATLAS_TEXTURE, layer.TINT, false, layer.TINT_ALPHA, layer.OPACITY);
         }
       }
 
-      function drawTexturePreviewAwaited(canvas, atlasId, rect, tint, clearBg, tintAlpha = 0.35) {
+      function drawTexturePreviewAwaited(canvas, atlasId, rect, tint, clearBg, tintAlpha = 0.35, opacity = 1) {
         return new Promise((resolve) => {
           const ctx = canvas.getContext("2d");
           if (!ctx) return resolve();
@@ -843,8 +897,11 @@
               spriteCtx.globalCompositeOperation = "source-over";
             }
 
+            const parsedOpacity = Number(opacity);
             ctx.imageSmoothingEnabled = false;
+            ctx.globalAlpha = Number.isFinite(parsedOpacity) ? Math.max(0, Math.min(1, parsedOpacity)) : 1;
             ctx.drawImage(spriteLayer, innerX, innerY);
+            ctx.globalAlpha = 1;
             resolve();
           });
         });

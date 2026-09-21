@@ -385,13 +385,14 @@ def compact_blocks_payload_for_storage(payload: dict[str, Any]) -> None:
 
 
 def sanitize_tree_part_entry(value: Any) -> dict[str, Any] | None:
-    """Sanitize a single tree visual part (LEAVES or STALK): ATLAS_ID + ATLAS_TEXTURE."""
+    """Sanitize a single tree visual part (LEAVES or STALK): ATLAS_ID + ATLAS_TEXTURE + optional own TINT."""
     if not isinstance(value, dict):
         return None
 
     atlas_id = normalize_atlas_id_value(value.get("ATLAS_ID"))
     texture = normalize_atlas_texture_rect(value.get("ATLAS_TEXTURE"))
-    if atlas_id is None and texture is None:
+    tint = normalize_tint_color(value.get("TINT"))
+    if atlas_id is None and texture is None and not tint:
         return None
 
     output: dict[str, Any] = {}
@@ -399,6 +400,8 @@ def sanitize_tree_part_entry(value: Any) -> dict[str, Any] | None:
         output["ATLAS_ID"] = atlas_id
     if texture is not None:
         output["ATLAS_TEXTURE"] = texture
+    if tint:
+        output["TINT"] = tint
 
     return output
 
@@ -557,6 +560,12 @@ def sanitize_seed_layer_entry(value: Any) -> dict[str, Any] | None:
         tint_alpha = 0.35
     if tint_alpha != 0.35:
         output["TINT_ALPHA"] = tint_alpha
+    try:
+        opacity = max(0.0, min(1.0, float(value.get("OPACITY", 1.0))))
+    except Exception:
+        opacity = 1.0
+    if opacity != 1.0:
+        output["OPACITY"] = opacity
     return output
 
 
