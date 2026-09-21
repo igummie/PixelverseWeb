@@ -242,8 +242,8 @@ def get_tree_gem_drop_total(tree: Dict[str, Any]) -> int:
     The configuration is stored on the seed definition under the TREE object.
     Fields mirror the block format:
       TREE.GEM_CHANCE          # chance 0.0-1.0
-      TREE.GEM_AMOUNT          # base amount
-      TREE.GEM_AMOUNT_VAR      # random variance +/-
+      TREE.GEM_AMOUNT_MIN      # minimum amount
+      TREE.GEM_AMOUNT_MAX      # maximum amount
 
     Legacy support is minimal; if the TREE object is missing the keys we
     simply return 0. The caller must handle zero appropriately.
@@ -275,20 +275,19 @@ def get_tree_gem_drop_total(tree: Dict[str, Any]) -> int:
         return 0
 
     try:
-        base_amount = int(raw_tree.get("GEM_AMOUNT", 0))
+        amount_min = int(raw_tree.get("GEM_AMOUNT_MIN", 0))
     except Exception:
-        base_amount = 0
+        amount_min = 0
 
     try:
-        amount_var = int(raw_tree.get("GEM_AMOUNT_VAR", 0))
+        amount_max = int(raw_tree.get("GEM_AMOUNT_MAX", 0))
     except Exception:
-        amount_var = 0
+        amount_max = 0
 
-    amount_var = max(0, amount_var)
-    if amount_var > 0:
-        base_amount += random.randint(-amount_var, amount_var)
+    amount_min = max(0, amount_min)
+    amount_max = max(amount_min, amount_max)
 
-    return max(0, base_amount)
+    return random.randint(amount_min, amount_max) if amount_max > 0 else 0
 
 
 def get_block_seed_drop_ids(tile_id: int) -> List[int]:

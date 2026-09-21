@@ -112,12 +112,12 @@
               <input id="treeGemChanceInput" type="number" min="0" max="1" step="0.01" value="0" />
             </div>
             <div class="fieldStack">
-              <label for="treeGemAmountInput">TREE.GEM_AMOUNT</label>
-              <input id="treeGemAmountInput" type="number" min="0" step="1" value="0" />
+              <label for="treeGemAmountMinInput">TREE.GEM_AMOUNT_MIN</label>
+              <input id="treeGemAmountMinInput" type="number" min="0" step="1" value="0" />
             </div>
             <div class="fieldStack">
-              <label for="treeGemAmountVarInput">TREE.GEM_AMOUNT_VAR</label>
-              <input id="treeGemAmountVarInput" type="number" min="0" step="1" value="0" />
+              <label for="treeGemAmountMaxInput">TREE.GEM_AMOUNT_MAX</label>
+              <input id="treeGemAmountMaxInput" type="number" min="0" step="1" value="0" />
             </div>
             <div class="fieldStack">
               <label for="treeToughnessInput">TREE.TOUGHNESS (hits while growing)</label>
@@ -184,14 +184,13 @@
       <div class="panel">
         <div class="title">Seeds</div>
         <div class="subtitle">Cards mirror the block editor style. Click a card to select a seed.</div>
-        <div id="seedCardList" class="seedCardList"></div>
-        <div class="title small" style="margin-top: 12px">Seeds JSON</div>
-        <textarea id="jsonOutput" spellcheck="false" readonly></textarea>
-        <div class="row" style="margin-top: 8px">
+        <div class="row">
           <button id="saveBtn" type="button">Save seeds.json</button>
           <button id="resetJsonBtn" class="secondary" type="button">Reset JSON To State</button>
           <button id="copyJsonBtn" class="secondary" type="button">Copy JSON</button>
         </div>
+        <div id="seedCardList" class="seedCardList"></div>
+        <textarea id="jsonOutput" spellcheck="false" readonly hidden></textarea>
       </div>
     </div>
 
@@ -208,8 +207,8 @@
       const treeTintInput = document.getElementById("treeTintInput");
       const treeTintColorInput = document.getElementById("treeTintColorInput");
       const treeGemChanceInput = document.getElementById("treeGemChanceInput");
-      const treeGemAmountInput = document.getElementById("treeGemAmountInput");
-      const treeGemAmountVarInput = document.getElementById("treeGemAmountVarInput");
+      const treeGemAmountMinInput = document.getElementById("treeGemAmountMinInput");
+      const treeGemAmountMaxInput = document.getElementById("treeGemAmountMaxInput");
       const treeToughnessInput = document.getElementById("treeToughnessInput");
       const treeSeedDropChanceInput = document.getElementById("treeSeedDropChanceInput");
       const stageTableBody = document.getElementById("stageTableBody");
@@ -233,7 +232,7 @@
       const resetJsonBtn = document.getElementById("resetJsonBtn");
       const copyJsonBtn = document.getElementById("copyJsonBtn");
 
-      const seedInputs = [seedIdInput, seedNameInput, growtimeInput, treeTintInput, treeTintColorInput, treeGemChanceInput, treeGemAmountInput, treeGemAmountVarInput, treeToughnessInput, treeSeedDropChanceInput];
+      const seedInputs = [seedIdInput, seedNameInput, growtimeInput, treeTintInput, treeTintColorInput, treeGemChanceInput, treeGemAmountMinInput, treeGemAmountMaxInput, treeToughnessInput, treeSeedDropChanceInput];
       const seedActionButtons = [deleteSeedBtn, saveBtn, addSeedLayerBtn, replaceSeedLayerBtn, assignStalkTextureBtn, assignLeavesTextureBtn, addFruitDropBtn];
       const SEED_PICKER_ATLAS_ID = "seed";
       const TREE_PICKER_ATLAS_ID = "trees";
@@ -470,8 +469,8 @@
             STALK: stalk,
             LEAVES: leaves,
             GEM_CHANCE: Math.max(0, Math.min(1, Number(seed?.TREE?.GEM_CHANCE) || 0)),
-            GEM_AMOUNT: Math.max(0, Number(seed?.TREE?.GEM_AMOUNT) || 0),
-            GEM_AMOUNT_VAR: Math.max(0, Number(seed?.TREE?.GEM_AMOUNT_VAR) || 0),
+            GEM_AMOUNT_MIN: Math.max(0, Number.parseInt(seed?.TREE?.GEM_AMOUNT_MIN ?? seed?.TREE?.GEM_AMOUNT ?? 0, 10) || 0),
+            GEM_AMOUNT_MAX: Math.max(0, Number.parseInt(seed?.TREE?.GEM_AMOUNT_MAX ?? seed?.TREE?.GEM_AMOUNT ?? 0, 10) || 0),
             TOUGHNESS: Math.max(1, Number.parseInt(seed?.TREE?.TOUGHNESS ?? 5, 10) || 5),
             SEED_DROP_CHANCE: Math.max(0, Math.min(1, Number(seed?.TREE?.SEED_DROP_CHANCE ?? 0.4) || 0)),
           },
@@ -706,8 +705,8 @@
           treeTintInput.value = "";
           treeTintColorInput.value = "#ffffff";
           treeGemChanceInput.value = "0";
-          treeGemAmountInput.value = "0";
-          treeGemAmountVarInput.value = "0";
+          treeGemAmountMinInput.value = "0";
+          treeGemAmountMaxInput.value = "0";
           treeToughnessInput.value = "5";
           treeSeedDropChanceInput.value = "0.4";
           fruitDropsEditor.innerHTML = "";
@@ -743,8 +742,8 @@
         }
         // gem drop inputs
         treeGemChanceInput.value = String(Math.max(0, Math.min(1, Number(seed.TREE.GEM_CHANCE) || 0)));
-        treeGemAmountInput.value = String(Math.max(0, Number(seed.TREE.GEM_AMOUNT) || 0));
-        treeGemAmountVarInput.value = String(Math.max(0, Number(seed.TREE.GEM_AMOUNT_VAR) || 0));
+        treeGemAmountMinInput.value = String(Math.max(0, Number.parseInt(seed.TREE.GEM_AMOUNT_MIN, 10) || 0));
+        treeGemAmountMaxInput.value = String(Math.max(0, Number.parseInt(seed.TREE.GEM_AMOUNT_MAX, 10) || 0));
         treeToughnessInput.value = String(Math.max(1, Number.parseInt(seed.TREE.TOUGHNESS, 10) || 5));
         treeSeedDropChanceInput.value = String(Math.max(0, Math.min(1, Number(seed.TREE.SEED_DROP_CHANCE) || 0)));
 
@@ -910,15 +909,6 @@
       function renderSeedCards() {
         seedCardList.innerHTML = "";
 
-        const addCard = document.createElement("button");
-        addCard.type = "button";
-        addCard.className = "seedCard addSeedCard";
-        addCard.innerHTML = '<div class="addSeedPlus">+</div><div class="seedCardMeta">Create Seed</div>';
-        addCard.addEventListener("click", () => {
-          createSeedEntry();
-        });
-        seedCardList.append(addCard);
-
         for (let i = 0; i < state.seeds.length; i += 1) {
           const seed = state.seeds[i];
           const card = document.createElement("button");
@@ -951,9 +941,9 @@
 
           const meta = document.createElement("div");
           meta.className = "seedCardMeta";
-          let metaText = `TREE: ${seed.NAME}`;
+          let metaText = "";
           if (seed.TREE.GEM_CHANCE && seed.TREE.GEM_CHANCE > 0) {
-            metaText += ` | GEM ${Number(seed.TREE.GEM_CHANCE).toFixed(2)}x${seed.TREE.GEM_AMOUNT || 0}`;
+            metaText = `GEM ${seed.TREE.GEM_AMOUNT_MIN || 0}-${seed.TREE.GEM_AMOUNT_MAX || 0}`;
           }
           meta.textContent = metaText;
           card.append(meta);
@@ -1026,8 +1016,8 @@
         syncLegacySeedFields(seed);
         seed.TREE.TINT = normalizeTint(treeTintInput.value);
         seed.TREE.GEM_CHANCE = Math.max(0, Math.min(1, Number(treeGemChanceInput.value) || 0));
-        seed.TREE.GEM_AMOUNT = Math.max(0, Number(treeGemAmountInput.value) || 0);
-        seed.TREE.GEM_AMOUNT_VAR = Math.max(0, Number(treeGemAmountVarInput.value) || 0);
+        seed.TREE.GEM_AMOUNT_MIN = Math.max(0, Number.parseInt(treeGemAmountMinInput.value, 10) || 0);
+        seed.TREE.GEM_AMOUNT_MAX = Math.max(seed.TREE.GEM_AMOUNT_MIN, Number.parseInt(treeGemAmountMaxInput.value, 10) || 0);
         seed.TREE.TOUGHNESS = Math.max(1, Number.parseInt(treeToughnessInput.value, 10) || 5);
         seed.TREE.SEED_DROP_CHANCE = Math.max(0, Math.min(1, Number(treeSeedDropChanceInput.value) || 0));
       }

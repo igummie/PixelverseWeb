@@ -605,8 +605,8 @@ def sanitize_seed_entry(value: Any) -> dict[str, Any] | None:
     tree_tint = ""
     # gem settings default to 0
     tree_gem_chance = 0.0
-    tree_gem_amount = 0
-    tree_gem_amount_var = 0
+    tree_gem_amount_min = 0
+    tree_gem_amount_max = 0
     # hits required to break a tree while it is still growing
     tree_toughness = 5
     # chance a destroyed immature tree drops its own seed for replanting
@@ -631,13 +631,13 @@ def sanitize_seed_entry(value: Any) -> dict[str, Any] | None:
         except Exception:
             tree_gem_chance = 0.0
         try:
-            tree_gem_amount = int(raw_tree.get("GEM_AMOUNT", raw_tree.get("TREE_GEM_AMOUNT", 0)))
+            tree_gem_amount_min = int(raw_tree.get("GEM_AMOUNT_MIN", raw_tree.get("GEM_AMOUNT", 0)))
         except Exception:
-            tree_gem_amount = 0
+            tree_gem_amount_min = 0
         try:
-            tree_gem_amount_var = int(raw_tree.get("GEM_AMOUNT_VAR", raw_tree.get("TREE_GEM_AMOUNT_VAR", 0)))
+            tree_gem_amount_max = int(raw_tree.get("GEM_AMOUNT_MAX", raw_tree.get("GEM_AMOUNT", 0)))
         except Exception:
-            tree_gem_amount_var = 0
+            tree_gem_amount_max = 0
         try:
             tree_toughness = max(1, int(raw_tree.get("TOUGHNESS", 5)))
         except Exception:
@@ -685,8 +685,8 @@ def sanitize_seed_entry(value: Any) -> dict[str, Any] | None:
         or tree_stalk
         or tree_drops
         or tree_gem_chance
-        or tree_gem_amount
-        or tree_gem_amount_var
+        or tree_gem_amount_min
+        or tree_gem_amount_max
         or tree_toughness != 5
         or tree_seed_drop_chance != 0.4
     ):
@@ -703,8 +703,8 @@ def sanitize_seed_entry(value: Any) -> dict[str, Any] | None:
         output["TREE"]["GEM_CHANCE"] = float(tree_gem_chance)
         output["TREE"]["TOUGHNESS"] = int(tree_toughness)
         output["TREE"]["SEED_DROP_CHANCE"] = float(tree_seed_drop_chance)
-        output["TREE"]["GEM_AMOUNT"] = int(tree_gem_amount)
-        output["TREE"]["GEM_AMOUNT_VAR"] = int(tree_gem_amount_var)
+        output["TREE"]["GEM_AMOUNT_MIN"] = int(tree_gem_amount_min)
+        output["TREE"]["GEM_AMOUNT_MAX"] = int(max(tree_gem_amount_min, tree_gem_amount_max))
 
     return output
 
