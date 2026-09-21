@@ -98,16 +98,6 @@
           <div class="title small">Tree Settings</div>
           <div class="row">
             <div class="fieldStack">
-              <label for="treeTintInput">TREE.TINT</label>
-              <input id="treeTintInput" type="text" placeholder="#ffffff" />
-            </div>
-            <div class="fieldStack">
-              <label for="treeTintColorInput">Tint Picker</label>
-              <input id="treeTintColorInput" type="color" value="#ffffff" />
-            </div>
-          </div>
-          <div class="row">
-            <div class="fieldStack">
               <label for="treeGemChanceInput">TREE.GEM_CHANCE</label>
               <input id="treeGemChanceInput" type="number" min="0" max="1" step="0.01" value="0" />
             </div>
@@ -135,7 +125,9 @@
                 <th>Part</th>
                 <th>Atlas</th>
                 <th>Rect</th>
-                <th>Tint (overrides TREE.TINT)</th>
+                <th>Tint</th>
+                <th>Strength</th>
+                <th>Opacity</th>
               </tr>
             </thead>
             <tbody id="stageTableBody"></tbody>
@@ -204,8 +196,6 @@
       const growtimeInput = document.getElementById("growtimeInput");
       const fruitDropsEditor = document.getElementById("fruitDropsEditor");
       const addFruitDropBtn = document.getElementById("addFruitDropBtn");
-      const treeTintInput = document.getElementById("treeTintInput");
-      const treeTintColorInput = document.getElementById("treeTintColorInput");
       const treeGemChanceInput = document.getElementById("treeGemChanceInput");
       const treeGemAmountMinInput = document.getElementById("treeGemAmountMinInput");
       const treeGemAmountMaxInput = document.getElementById("treeGemAmountMaxInput");
@@ -232,7 +222,7 @@
       const resetJsonBtn = document.getElementById("resetJsonBtn");
       const copyJsonBtn = document.getElementById("copyJsonBtn");
 
-      const seedInputs = [seedIdInput, seedNameInput, growtimeInput, treeTintInput, treeTintColorInput, treeGemChanceInput, treeGemAmountMinInput, treeGemAmountMaxInput, treeToughnessInput, treeSeedDropChanceInput];
+      const seedInputs = [seedIdInput, seedNameInput, growtimeInput, treeGemChanceInput, treeGemAmountMinInput, treeGemAmountMaxInput, treeToughnessInput, treeSeedDropChanceInput];
       const seedActionButtons = [deleteSeedBtn, saveBtn, addSeedLayerBtn, replaceSeedLayerBtn, assignStalkTextureBtn, assignLeavesTextureBtn, addFruitDropBtn];
       const SEED_PICKER_ATLAS_ID = "seed";
       const TREE_PICKER_ATLAS_ID = "trees";
@@ -420,6 +410,8 @@
       }
 
       function normalizeTreePart(part, fallback) {
+        const tintAlpha = Number(part?.TINT_ALPHA ?? fallback.TINT_ALPHA ?? 0.35);
+        const opacity = Number(part?.OPACITY ?? fallback.OPACITY ?? 1);
         return {
           ATLAS_ID: normalizeAtlasId(part?.ATLAS_ID ?? fallback.ATLAS_ID),
           ATLAS_TEXTURE: {
@@ -428,8 +420,10 @@
             w: Math.max(1, Number.parseInt(part?.ATLAS_TEXTURE?.w ?? fallback.ATLAS_TEXTURE.w, 10) || 16),
             h: Math.max(1, Number.parseInt(part?.ATLAS_TEXTURE?.h ?? fallback.ATLAS_TEXTURE.h, 10) || 16),
           },
-          // own tint overrides the seed's shared TREE.TINT when set
+          // own independent tint for this part (stalk/leaves no longer share TREE.TINT)
           TINT: normalizeTint(part?.TINT ?? fallback.TINT ?? ""),
+          TINT_ALPHA: Number.isFinite(tintAlpha) ? Math.max(0, Math.min(1, tintAlpha)) : 0.35,
+          OPACITY: Number.isFinite(opacity) ? Math.max(0, Math.min(1, opacity)) : 1,
         };
       }
 
@@ -554,7 +548,7 @@
           const tintColorInput = document.createElement("input");
           tintColorInput.type = "color";
           tintColorInput.value = /^#[0-9a-f]{6}$/i.test(part.TINT) ? part.TINT : "#ffffff";
-          tintColorInput.title = `Own tint for ${label}; falls back to TREE.TINT when cleared`;
+          tintColorInput.title = `Independent tint for ${label}`;
           const clearTintBtn = document.createElement("button");
           clearTintBtn.type = "button";
           clearTintBtn.className = "secondary";
@@ -574,6 +568,41 @@
           });
           t.append(tintColorInput, clearTintBtn);
           tr.append(t);
+
+          const strengthCell = document.createElement("td");
+          const strengthInput = document.createElement("input");
+          strengthInput.type = "number";
+          strengthInput.min = "0";
+          strengthInput.max = "1";
+          strengthInput.step = "0.05";
+          strengthInput.value = String(part.TINT_ALPHA);
+          strengthInput.title = `Tint strength for ${label}; 1 is fully solid`;
+          strengthInput.addEventListener("input", () => {
+            part.TINT_ALPHA = Math.max(0, Math.min(1, Number(strengthInput.value) || 0));
+            strengthInput.value = String(part.TINT_ALPHA);
+            updateJsonOutput();
+            renderSeedCards();
+          });
+          strengthCell.append(strengthInput);
+          tr.append(strengthCell);
+
+          const opacityCell = document.createElement("td");
+          const opacityInput = document.createElement("input");
+          opacityInput.type = "number";
+          opacityInput.min = "0";
+          opacityInput.max = "1";
+          opacityInput.step = "0.05";
+          opacityInput.value = String(part.OPACITY ?? 1);
+          opacityInput.title = `Overall transparency for ${label}; 1 is fully opaque, 0 is invisible`;
+          opacityInput.addEventListener("input", () => {
+            const parsed = Number(opacityInput.value);
+            part.OPACITY = Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : 1;
+            opacityInput.value = String(part.OPACITY);
+            updateJsonOutput();
+            renderSeedCards();
+          });
+          opacityCell.append(opacityInput);
+          tr.append(opacityCell);
 
           stageTableBody.append(tr);
         }
@@ -702,8 +731,6 @@
           seedIdInput.value = "";
           seedNameInput.value = "";
           growtimeInput.value = "";
-          treeTintInput.value = "";
-          treeTintColorInput.value = "#ffffff";
           treeGemChanceInput.value = "0";
           treeGemAmountMinInput.value = "0";
           treeGemAmountMaxInput.value = "0";
@@ -736,10 +763,6 @@
         seedNameInput.value = seed.NAME;
         growtimeInput.value = String(seed.GROWTIME);
         buildFruitDropsEditor(seed);
-        treeTintInput.value = seed.TREE.TINT || "";
-        if (/^#[0-9a-f]{6}$/i.test(seed.TREE.TINT || "")) {
-          treeTintColorInput.value = seed.TREE.TINT;
-        }
         // gem drop inputs
         treeGemChanceInput.value = String(Math.max(0, Math.min(1, Number(seed.TREE.GEM_CHANCE) || 0)));
         treeGemAmountMinInput.value = String(Math.max(0, Number.parseInt(seed.TREE.GEM_AMOUNT_MIN, 10) || 0));
@@ -815,7 +838,7 @@
 
       // draws the stalk then overlays the leaves in that fixed order,
       // regardless of which atlas image promise resolves first. Each part
-      // can override the seed's shared TREE.TINT with its own TINT.
+      // has its own independent tint, strength, and opacity.
       async function drawTreePreview(canvas, seed) {
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
@@ -823,10 +846,10 @@
         ctx.fillStyle = "#020617";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        const stalkTint = seed.TREE.STALK.TINT || seed.TREE.TINT;
-        const leavesTint = seed.TREE.LEAVES.TINT || seed.TREE.TINT;
-        await drawTexturePreviewAwaited(canvas, seed.TREE.STALK.ATLAS_ID, seed.TREE.STALK.ATLAS_TEXTURE, stalkTint, false);
-        await drawTexturePreviewAwaited(canvas, seed.TREE.LEAVES.ATLAS_ID, seed.TREE.LEAVES.ATLAS_TEXTURE, leavesTint, false);
+        const stalk = seed.TREE.STALK;
+        const leaves = seed.TREE.LEAVES;
+        await drawTexturePreviewAwaited(canvas, stalk.ATLAS_ID, stalk.ATLAS_TEXTURE, stalk.TINT, false, stalk.TINT_ALPHA, stalk.OPACITY);
+        await drawTexturePreviewAwaited(canvas, leaves.ATLAS_ID, leaves.ATLAS_TEXTURE, leaves.TINT, false, leaves.TINT_ALPHA, leaves.OPACITY);
       }
 
       async function drawSeedPreview(canvas, seed) {
@@ -950,12 +973,20 @@
 
           const tint = document.createElement("div");
           tint.className = "seedCardTint";
-          const tintDot = document.createElement("span");
-          tintDot.className = "tintDot";
-          tintDot.style.background = normalizeTint(seed.TREE.TINT) || "transparent";
-          tint.append(tintDot);
+          const stalkDot = document.createElement("span");
+          stalkDot.className = "tintDot";
+          stalkDot.style.background = normalizeTint(seed.TREE.STALK.TINT) || "transparent";
+          stalkDot.title = "Stalk tint";
+          tint.append(stalkDot);
+          const leavesDot = document.createElement("span");
+          leavesDot.className = "tintDot";
+          leavesDot.style.background = normalizeTint(seed.TREE.LEAVES.TINT) || "transparent";
+          leavesDot.title = "Leaves tint";
+          tint.append(leavesDot);
           const tintText = document.createElement("span");
-          tintText.textContent = normalizeTint(seed.TREE.TINT) || "No tint";
+          const stalkTintLabel = normalizeTint(seed.TREE.STALK.TINT) || "none";
+          const leavesTintLabel = normalizeTint(seed.TREE.LEAVES.TINT) || "none";
+          tintText.textContent = `Stalk ${stalkTintLabel} / Leaves ${leavesTintLabel}`;
           tint.append(tintText);
           card.append(tint);
 
@@ -1014,7 +1045,6 @@
         seed.GROWTIME = Math.max(0, Number.parseInt(growtimeInput.value, 10) || 0);
         seed.FRUIT_DROPS = readFruitDropsFromEditor();
         syncLegacySeedFields(seed);
-        seed.TREE.TINT = normalizeTint(treeTintInput.value);
         seed.TREE.GEM_CHANCE = Math.max(0, Math.min(1, Number(treeGemChanceInput.value) || 0));
         seed.TREE.GEM_AMOUNT_MIN = Math.max(0, Number.parseInt(treeGemAmountMinInput.value, 10) || 0);
         seed.TREE.GEM_AMOUNT_MAX = Math.max(seed.TREE.GEM_AMOUNT_MIN, Number.parseInt(treeGemAmountMaxInput.value, 10) || 0);
@@ -1286,7 +1316,7 @@
         renderFromSelected();
       });
 
-      [seedIdInput, seedNameInput, growtimeInput, treeTintInput].forEach((input) => {
+      [seedIdInput, seedNameInput, growtimeInput].forEach((input) => {
         input.addEventListener("input", () => {
           applyCurrentSeedFields();
           updateJsonOutput();
@@ -1302,13 +1332,6 @@
         nextRows.push({ ITEM_ID: selectedSeedId, CHANCE: 1, MIN: 1, MAX: 1 });
         seed.FRUIT_DROPS = normalizeFruitDrops(nextRows, selectedSeedId);
         buildFruitDropsEditor(seed);
-        applyCurrentSeedFields();
-        updateJsonOutput();
-        renderSeedCards();
-      });
-
-      treeTintColorInput.addEventListener("input", () => {
-        treeTintInput.value = treeTintColorInput.value;
         applyCurrentSeedFields();
         updateJsonOutput();
         renderSeedCards();

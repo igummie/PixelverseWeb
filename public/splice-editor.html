@@ -173,10 +173,10 @@
         });
       }
 
-      // draws the tree's stalk then overlays the leaves, in that fixed order.
+      // draws the tree's stalk then overlays the leaves, in that fixed order; each part has its own tint.
       async function drawTreeSprite(canvas, seed) {
-        await drawSprite(canvas, seed?.TREE?.STALK?.ATLAS_ID, seed?.TREE?.STALK?.ATLAS_TEXTURE, seed?.TREE?.TINT, true);
-        await drawSprite(canvas, seed?.TREE?.LEAVES?.ATLAS_ID, seed?.TREE?.LEAVES?.ATLAS_TEXTURE, seed?.TREE?.TINT, false);
+        await drawSprite(canvas, seed?.TREE?.STALK?.ATLAS_ID, seed?.TREE?.STALK?.ATLAS_TEXTURE, seed?.TREE?.STALK?.TINT, true);
+        await drawSprite(canvas, seed?.TREE?.LEAVES?.ATLAS_ID, seed?.TREE?.LEAVES?.ATLAS_TEXTURE, seed?.TREE?.LEAVES?.TINT, false);
       }
 
       function collectAncestorSeeds(node, visited = new Set()) {

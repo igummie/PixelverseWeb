@@ -643,8 +643,8 @@ export function createAssetsLoaderController({ state, settings, elements, callba
       return null;
     }
 
-    // parts can override the seed's tree tint; fall back to the legacy shared TREE.TINT
-    const tint = String(part?.TINT || seed?.TREE?.TINT || "");
+    // each part (stalk/leaves) carries its own independent tint
+    const tint = String(part?.TINT || "");
     const opacity = part?.OPACITY;
     const cacheKey = JSON.stringify({ atlasId, texture, tint, opacity });
     const cached = state.treeSpriteCache.get(cacheKey);

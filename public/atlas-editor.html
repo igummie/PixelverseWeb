@@ -3534,6 +3534,8 @@
         if (!defaultLeaves) {
             defaultLeaves = { ATLAS_ID: "", ATLAS_TEXTURE: { x: 16, y: 16, w: 16, h: 16 } };
         }
+        // auto-color only the leaves with the block's average texture color; stalk stays untinted
+        defaultLeaves = { ...defaultLeaves, TINT: tint, TINT_ALPHA: 0.35, OPACITY: 1 };
 
 
         // pick random seed atlas from payload
@@ -3582,7 +3584,6 @@
             ],
             TREE: {
                 NAME: `${block?.NAME || "BLOCK"} Tree`,
-                TINT: tint,
                 STALK: defaultStalk,
                 LEAVES: defaultLeaves,
             },
