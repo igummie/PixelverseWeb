@@ -18,6 +18,7 @@ multiplayer 2D build/break game using a custom canvas engine and a Python backen
   simple solid fills or basic shapes (rectangles/circles) in addition to atlas
   textures.  Backgrounds are identified by their own `BACKGROUND_ID` field.
 - Persistent world and user data in SQLite (`data/db/game.db`)
+- s&box sign-in through verified Facepunch auth tokens, with platform profiles and inventories saved by the existing backend
 - If a world does not exist, it is created automatically when entered
 - Chat command `/weather <id>` lets a player set the current world's weather ID; the value is saved per-world and survives restarts
 
@@ -45,7 +46,7 @@ multiplayer 2D build/break game using a custom canvas engine and a Python backen
 3. Open:
 
    ```
-   http://localhost:3000
+   http://localhost:8080
    ```
 
 4. Open the URL in multiple tabs/devices and join the same world name.
@@ -60,6 +61,8 @@ successful unlock is remembered by that browser for one hour.
 - World and account data are saved in `data/db/game.db`.
 - Worlds persist after server restart.
 - Users can register/login and then enter worlds.
+- s&box clients authenticate with `POST /api/auth/sbox`; the backend validates the short-lived token with Facepunch and issues the same session token used by world and inventory APIs.
+- s&box accounts create separate profiles. Existing password accounts and device-based guest profiles are not automatically linked.
 
 ## Next steps you can add
 

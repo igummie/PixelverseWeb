@@ -38,16 +38,6 @@
             "h": 16
           },
           "TINT": "#753a00"
-        },
-        {
-          "ATLAS_ID": "seed",
-          "ATLAS_TEXTURE": {
-            "x": 16,
-            "y": 16,
-            "w": 16,
-            "h": 16
-          },
-          "TINT": "#fb0b11"
         }
       ],
       "TREE": {
@@ -58,7 +48,8 @@
             "y": 0,
             "w": 64,
             "h": 64
-          }
+          },
+          "TINT": "#804000"
         },
         "STALK": {
           "ATLAS_ID": "trees",
@@ -72,8 +63,8 @@
         "GEM_CHANCE": 1.0,
         "TOUGHNESS": 5,
         "SEED_DROP_CHANCE": 0.4,
-        "GEM_AMOUNT": 3,
-        "GEM_AMOUNT_VAR": 2
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 5
       }
     },
     {
@@ -139,8 +130,8 @@
         "GEM_CHANCE": 1.0,
         "TOUGHNESS": 5,
         "SEED_DROP_CHANCE": 0.4,
-        "GEM_AMOUNT": 3,
-        "GEM_AMOUNT_VAR": 2
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
       }
     },
     {
@@ -192,7 +183,8 @@
             "y": 0,
             "w": 64,
             "h": 64
-          }
+          },
+          "TINT": "#753a00"
         },
         "STALK": {
           "ATLAS_ID": "trees",
@@ -206,8 +198,8 @@
         "GEM_CHANCE": 1.0,
         "TOUGHNESS": 5,
         "SEED_DROP_CHANCE": 0.4,
-        "GEM_AMOUNT": 3,
-        "GEM_AMOUNT_VAR": 2
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
       }
     },
     {
@@ -259,7 +251,8 @@
             "y": 0,
             "w": 64,
             "h": 64
-          }
+          },
+          "TINT": "#ffff80"
         },
         "STALK": {
           "ATLAS_ID": "trees",
@@ -273,8 +266,8 @@
         "GEM_CHANCE": 1.0,
         "TOUGHNESS": 5,
         "SEED_DROP_CHANCE": 0.4,
-        "GEM_AMOUNT": 3,
-        "GEM_AMOUNT_VAR": 2
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
       }
     },
     {
@@ -326,7 +319,8 @@
             "y": 0,
             "w": 64,
             "h": 64
-          }
+          },
+          "TINT": "#c0c0c0"
         },
         "STALK": {
           "ATLAS_ID": "trees",
@@ -340,8 +334,8 @@
         "GEM_CHANCE": 1.0,
         "TOUGHNESS": 5,
         "SEED_DROP_CHANCE": 0.4,
-        "GEM_AMOUNT": 7,
-        "GEM_AMOUNT_VAR": 2
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
       }
     },
     {
@@ -407,8 +401,8 @@
         "GEM_CHANCE": 0.0,
         "TOUGHNESS": 5,
         "SEED_DROP_CHANCE": 0.4,
-        "GEM_AMOUNT": 0,
-        "GEM_AMOUNT_VAR": 0
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
       }
     },
     {
@@ -460,7 +454,8 @@
             "y": 0,
             "w": 64,
             "h": 64
-          }
+          },
+          "TINT": "#ff0000"
         },
         "STALK": {
           "ATLAS_ID": "trees",
@@ -474,8 +469,8 @@
         "GEM_CHANCE": 0.0,
         "TOUGHNESS": 5,
         "SEED_DROP_CHANCE": 0.4,
-        "GEM_AMOUNT": 0,
-        "GEM_AMOUNT_VAR": 0
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
       }
     },
     {
@@ -527,7 +522,8 @@
             "y": 0,
             "w": 64,
             "h": 64
-          }
+          },
+          "TINT": "#ff8000"
         },
         "STALK": {
           "ATLAS_ID": "trees",
@@ -541,8 +537,8 @@
         "GEM_CHANCE": 0.0,
         "TOUGHNESS": 5,
         "SEED_DROP_CHANCE": 0.4,
-        "GEM_AMOUNT": 0,
-        "GEM_AMOUNT_VAR": 0
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
       }
     },
     {
@@ -594,7 +590,8 @@
             "y": 0,
             "w": 64,
             "h": 64
-          }
+          },
+          "TINT": "#ffff00"
         },
         "STALK": {
           "ATLAS_ID": "trees",
@@ -608,8 +605,8 @@
         "GEM_CHANCE": 0.0,
         "TOUGHNESS": 5,
         "SEED_DROP_CHANCE": 0.4,
-        "GEM_AMOUNT": 0,
-        "GEM_AMOUNT_VAR": 0
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
       }
     },
     {
@@ -661,7 +658,8 @@
             "y": 0,
             "w": 64,
             "h": 64
-          }
+          },
+          "TINT": "#008000"
         },
         "STALK": {
           "ATLAS_ID": "trees",
@@ -675,8 +673,8 @@
         "GEM_CHANCE": 0.0,
         "TOUGHNESS": 5,
         "SEED_DROP_CHANCE": 0.4,
-        "GEM_AMOUNT": 0,
-        "GEM_AMOUNT_VAR": 0
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
       }
     },
     {
@@ -728,7 +726,8 @@
             "y": 0,
             "w": 64,
             "h": 64
-          }
+          },
+          "TINT": "#80ffff"
         },
         "STALK": {
           "ATLAS_ID": "trees",
@@ -742,8 +741,8 @@
         "GEM_CHANCE": 0.0,
         "TOUGHNESS": 5,
         "SEED_DROP_CHANCE": 0.4,
-        "GEM_AMOUNT": 0,
-        "GEM_AMOUNT_VAR": 0
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
       }
     },
     {
@@ -795,7 +794,8 @@
             "y": 0,
             "w": 64,
             "h": 64
-          }
+          },
+          "TINT": "#0000ff"
         },
         "STALK": {
           "ATLAS_ID": "trees",
@@ -809,8 +809,8 @@
         "GEM_CHANCE": 0.0,
         "TOUGHNESS": 5,
         "SEED_DROP_CHANCE": 0.4,
-        "GEM_AMOUNT": 0,
-        "GEM_AMOUNT_VAR": 0
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
       }
     },
     {
@@ -862,7 +862,8 @@
             "y": 0,
             "w": 64,
             "h": 64
-          }
+          },
+          "TINT": "#8000ff"
         },
         "STALK": {
           "ATLAS_ID": "trees",
@@ -876,8 +877,8 @@
         "GEM_CHANCE": 0.0,
         "TOUGHNESS": 5,
         "SEED_DROP_CHANCE": 0.4,
-        "GEM_AMOUNT": 0,
-        "GEM_AMOUNT_VAR": 0
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
       }
     },
     {
@@ -929,7 +930,8 @@
             "y": 0,
             "w": 64,
             "h": 64
-          }
+          },
+          "TINT": "#c0c0c0"
         },
         "STALK": {
           "ATLAS_ID": "trees",
@@ -943,8 +945,8 @@
         "GEM_CHANCE": 0.0,
         "TOUGHNESS": 5,
         "SEED_DROP_CHANCE": 0.4,
-        "GEM_AMOUNT": 0,
-        "GEM_AMOUNT_VAR": 0
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
       }
     },
     {
@@ -996,7 +998,8 @@
             "y": 0,
             "w": 64,
             "h": 64
-          }
+          },
+          "TINT": "#000000"
         },
         "STALK": {
           "ATLAS_ID": "trees",
@@ -1010,8 +1013,8 @@
         "GEM_CHANCE": 0.0,
         "TOUGHNESS": 5,
         "SEED_DROP_CHANCE": 0.4,
-        "GEM_AMOUNT": 0,
-        "GEM_AMOUNT_VAR": 0
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
       }
     },
     {
@@ -1063,7 +1066,8 @@
             "y": 0,
             "w": 64,
             "h": 64
-          }
+          },
+          "TINT": "#753a00"
         },
         "STALK": {
           "ATLAS_ID": "trees",
@@ -1077,8 +1081,1033 @@
         "GEM_CHANCE": 0.0,
         "TOUGHNESS": 5,
         "SEED_DROP_CHANCE": 0.4,
-        "GEM_AMOUNT": 0,
-        "GEM_AMOUNT_VAR": 0
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
+      }
+    },
+    {
+      "ITEM_ID": 54,
+      "ITEM_TYPE": "seed",
+      "SEED_ID": 54,
+      "NAME": "White Background Seed",
+      "GROWTIME": 5,
+      "FRUIT_DROPS": [
+        {
+          "ITEM_ID": 54,
+          "CHANCE": 0.2,
+          "MIN": 1,
+          "MAX": 1
+        },
+        {
+          "ITEM_ID": 29,
+          "CHANCE": 1.0,
+          "MIN": 2,
+          "MAX": 5
+        }
+      ],
+      "SEED_ATLAS_ID": "seed",
+      "SEED_ATLAS_TEXTURE": {
+        "x": 64,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "SEED_TINT": "#f3f3f3",
+      "SEED_LAYERS": [
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 16,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#f3f3f3"
+        },
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 48,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#b7b7b7"
+        }
+      ],
+      "TREE": {
+        "TINT": "#f3f3f3",
+        "LEAVES": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 128,
+            "y": 0,
+            "w": 64,
+            "h": 64
+          }
+        },
+        "STALK": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 0,
+            "y": 64,
+            "w": 64,
+            "h": 64
+          }
+        },
+        "GEM_CHANCE": 0.0,
+        "TOUGHNESS": 5,
+        "SEED_DROP_CHANCE": 0.4,
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
+      }
+    },
+    {
+      "ITEM_ID": 55,
+      "ITEM_TYPE": "seed",
+      "SEED_ID": 55,
+      "NAME": "Red Background Seed",
+      "GROWTIME": 5,
+      "FRUIT_DROPS": [
+        {
+          "ITEM_ID": 55,
+          "CHANCE": 0.2,
+          "MIN": 1,
+          "MAX": 1
+        },
+        {
+          "ITEM_ID": 30,
+          "CHANCE": 1.0,
+          "MIN": 2,
+          "MAX": 5
+        }
+      ],
+      "SEED_ATLAS_ID": "seed",
+      "SEED_ATLAS_TEXTURE": {
+        "x": 64,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "SEED_TINT": "#d80000",
+      "SEED_LAYERS": [
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 16,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#d80000"
+        },
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 48,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#ff1a1a",
+          "TINT_ALPHA": 0.45
+        }
+      ],
+      "TREE": {
+        "TINT": "#d80000",
+        "LEAVES": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 128,
+            "y": 0,
+            "w": 64,
+            "h": 64
+          },
+          "TINT": "#ff0000"
+        },
+        "STALK": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 0,
+            "y": 64,
+            "w": 64,
+            "h": 64
+          }
+        },
+        "GEM_CHANCE": 0.0,
+        "TOUGHNESS": 5,
+        "SEED_DROP_CHANCE": 0.4,
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
+      }
+    },
+    {
+      "ITEM_ID": 56,
+      "ITEM_TYPE": "seed",
+      "SEED_ID": 56,
+      "NAME": "Orange Background Seed",
+      "GROWTIME": 5,
+      "FRUIT_DROPS": [
+        {
+          "ITEM_ID": 56,
+          "CHANCE": 0.2,
+          "MIN": 1,
+          "MAX": 1
+        },
+        {
+          "ITEM_ID": 31,
+          "CHANCE": 1.0,
+          "MIN": 2,
+          "MAX": 5
+        }
+      ],
+      "SEED_ATLAS_ID": "seed",
+      "SEED_ATLAS_TEXTURE": {
+        "x": 64,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "SEED_TINT": "#d96c00",
+      "SEED_LAYERS": [
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 16,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#d96c00"
+        },
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 48,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#d96c00",
+          "TINT_ALPHA": 0.5
+        }
+      ],
+      "TREE": {
+        "TINT": "#d96c00",
+        "LEAVES": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 128,
+            "y": 0,
+            "w": 64,
+            "h": 64
+          },
+          "TINT": "#ff8000"
+        },
+        "STALK": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 0,
+            "y": 64,
+            "w": 64,
+            "h": 64
+          }
+        },
+        "GEM_CHANCE": 0.0,
+        "TOUGHNESS": 5,
+        "SEED_DROP_CHANCE": 0.4,
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
+      }
+    },
+    {
+      "ITEM_ID": 57,
+      "ITEM_TYPE": "seed",
+      "SEED_ID": 57,
+      "NAME": "Yellow Background Seed",
+      "GROWTIME": 5,
+      "FRUIT_DROPS": [
+        {
+          "ITEM_ID": 57,
+          "CHANCE": 0.2,
+          "MIN": 1,
+          "MAX": 1
+        },
+        {
+          "ITEM_ID": 32,
+          "CHANCE": 1.0,
+          "MIN": 2,
+          "MAX": 5
+        }
+      ],
+      "SEED_ATLAS_ID": "seed",
+      "SEED_ATLAS_TEXTURE": {
+        "x": 64,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "SEED_TINT": "#d9d900",
+      "SEED_LAYERS": [
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 16,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#d9d900"
+        },
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 48,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#d9d900",
+          "TINT_ALPHA": 0.5
+        }
+      ],
+      "TREE": {
+        "TINT": "#d9d900",
+        "LEAVES": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 128,
+            "y": 0,
+            "w": 64,
+            "h": 64
+          },
+          "TINT": "#ffff00"
+        },
+        "STALK": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 0,
+            "y": 64,
+            "w": 64,
+            "h": 64
+          }
+        },
+        "GEM_CHANCE": 0.0,
+        "TOUGHNESS": 5,
+        "SEED_DROP_CHANCE": 0.4,
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
+      }
+    },
+    {
+      "ITEM_ID": 58,
+      "ITEM_TYPE": "seed",
+      "SEED_ID": 58,
+      "NAME": "Green Background Seed",
+      "GROWTIME": 5,
+      "FRUIT_DROPS": [
+        {
+          "ITEM_ID": 58,
+          "CHANCE": 0.2,
+          "MIN": 1,
+          "MAX": 1
+        },
+        {
+          "ITEM_ID": 33,
+          "CHANCE": 1.0,
+          "MIN": 2,
+          "MAX": 5
+        }
+      ],
+      "SEED_ATLAS_ID": "seed",
+      "SEED_ATLAS_TEXTURE": {
+        "x": 64,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "SEED_TINT": "#6cd900",
+      "SEED_LAYERS": [
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 16,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#6cd900"
+        },
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 48,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#6cd900",
+          "TINT_ALPHA": 0.5
+        }
+      ],
+      "TREE": {
+        "TINT": "#6cd900",
+        "LEAVES": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 128,
+            "y": 0,
+            "w": 64,
+            "h": 64
+          },
+          "TINT": "#008040"
+        },
+        "STALK": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 0,
+            "y": 64,
+            "w": 64,
+            "h": 64
+          }
+        },
+        "GEM_CHANCE": 0.0,
+        "TOUGHNESS": 5,
+        "SEED_DROP_CHANCE": 0.4,
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
+      }
+    },
+    {
+      "ITEM_ID": 59,
+      "ITEM_TYPE": "seed",
+      "SEED_ID": 59,
+      "NAME": "Teal Background Seed",
+      "GROWTIME": 5,
+      "FRUIT_DROPS": [
+        {
+          "ITEM_ID": 59,
+          "CHANCE": 0.2,
+          "MIN": 1,
+          "MAX": 1
+        },
+        {
+          "ITEM_ID": 34,
+          "CHANCE": 1.0,
+          "MIN": 2,
+          "MAX": 5
+        }
+      ],
+      "SEED_ATLAS_ID": "seed",
+      "SEED_ATLAS_TEXTURE": {
+        "x": 64,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "SEED_TINT": "#00d8d8",
+      "SEED_LAYERS": [
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 16,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#00d8d8"
+        },
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 48,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#00d8d8",
+          "TINT_ALPHA": 0.5
+        }
+      ],
+      "TREE": {
+        "TINT": "#00d8d8",
+        "LEAVES": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 128,
+            "y": 0,
+            "w": 64,
+            "h": 64
+          },
+          "TINT": "#80ffff"
+        },
+        "STALK": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 0,
+            "y": 64,
+            "w": 64,
+            "h": 64
+          }
+        },
+        "GEM_CHANCE": 0.0,
+        "TOUGHNESS": 5,
+        "SEED_DROP_CHANCE": 0.4,
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
+      }
+    },
+    {
+      "ITEM_ID": 60,
+      "ITEM_TYPE": "seed",
+      "SEED_ID": 60,
+      "NAME": "Blue Background Seed",
+      "GROWTIME": 5,
+      "FRUIT_DROPS": [
+        {
+          "ITEM_ID": 60,
+          "CHANCE": 0.2,
+          "MIN": 1,
+          "MAX": 1
+        },
+        {
+          "ITEM_ID": 35,
+          "CHANCE": 1.0,
+          "MIN": 2,
+          "MAX": 5
+        }
+      ],
+      "SEED_ATLAS_ID": "seed",
+      "SEED_ATLAS_TEXTURE": {
+        "x": 64,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "SEED_TINT": "#0048d9",
+      "SEED_LAYERS": [
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 16,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#0048d9"
+        },
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 48,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#0048d9",
+          "TINT_ALPHA": 0.5
+        }
+      ],
+      "TREE": {
+        "TINT": "#0048d9",
+        "LEAVES": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 128,
+            "y": 0,
+            "w": 64,
+            "h": 64
+          },
+          "TINT": "#0000ff"
+        },
+        "STALK": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 0,
+            "y": 64,
+            "w": 64,
+            "h": 64
+          }
+        },
+        "GEM_CHANCE": 0.0,
+        "TOUGHNESS": 5,
+        "SEED_DROP_CHANCE": 0.4,
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
+      }
+    },
+    {
+      "ITEM_ID": 61,
+      "ITEM_TYPE": "seed",
+      "SEED_ID": 61,
+      "NAME": "Purple Background Seed",
+      "GROWTIME": 5,
+      "FRUIT_DROPS": [
+        {
+          "ITEM_ID": 61,
+          "CHANCE": 0.2,
+          "MIN": 1,
+          "MAX": 1
+        },
+        {
+          "ITEM_ID": 36,
+          "CHANCE": 1.0,
+          "MIN": 2,
+          "MAX": 5
+        }
+      ],
+      "SEED_ATLAS_ID": "seed",
+      "SEED_ATLAS_TEXTURE": {
+        "x": 64,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "SEED_TINT": "#ae00ae",
+      "SEED_LAYERS": [
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 16,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#ae00ae"
+        },
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 48,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#ae00ae",
+          "TINT_ALPHA": 0.5
+        }
+      ],
+      "TREE": {
+        "TINT": "#ae00ae",
+        "LEAVES": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 128,
+            "y": 0,
+            "w": 64,
+            "h": 64
+          },
+          "TINT": "#8000ff"
+        },
+        "STALK": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 0,
+            "y": 64,
+            "w": 64,
+            "h": 64
+          }
+        },
+        "GEM_CHANCE": 0.0,
+        "TOUGHNESS": 5,
+        "SEED_DROP_CHANCE": 0.4,
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
+      }
+    },
+    {
+      "ITEM_ID": 62,
+      "ITEM_TYPE": "seed",
+      "SEED_ID": 62,
+      "NAME": "Grey Background Seed",
+      "GROWTIME": 5,
+      "FRUIT_DROPS": [
+        {
+          "ITEM_ID": 62,
+          "CHANCE": 0.2,
+          "MIN": 1,
+          "MAX": 1
+        },
+        {
+          "ITEM_ID": 37,
+          "CHANCE": 1.0,
+          "MIN": 2,
+          "MAX": 5
+        }
+      ],
+      "SEED_ATLAS_ID": "seed",
+      "SEED_ATLAS_TEXTURE": {
+        "x": 64,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "SEED_TINT": "#b3b3b3",
+      "SEED_LAYERS": [
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 16,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#b3b3b3"
+        },
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 48,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#f3f3f3"
+        }
+      ],
+      "TREE": {
+        "TINT": "#b3b3b3",
+        "LEAVES": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 128,
+            "y": 0,
+            "w": 64,
+            "h": 64
+          }
+        },
+        "STALK": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 0,
+            "y": 64,
+            "w": 64,
+            "h": 64
+          }
+        },
+        "GEM_CHANCE": 0.0,
+        "TOUGHNESS": 5,
+        "SEED_DROP_CHANCE": 0.4,
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
+      }
+    },
+    {
+      "ITEM_ID": 63,
+      "ITEM_TYPE": "seed",
+      "SEED_ID": 63,
+      "NAME": "Black Background Seed",
+      "GROWTIME": 5,
+      "FRUIT_DROPS": [
+        {
+          "ITEM_ID": 63,
+          "CHANCE": 0.2,
+          "MIN": 1,
+          "MAX": 1
+        },
+        {
+          "ITEM_ID": 38,
+          "CHANCE": 1.0,
+          "MIN": 2,
+          "MAX": 5
+        }
+      ],
+      "SEED_ATLAS_ID": "seed",
+      "SEED_ATLAS_TEXTURE": {
+        "x": 64,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "SEED_TINT": "#000000",
+      "SEED_LAYERS": [
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 16,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#000000",
+          "TINT_ALPHA": 0.6
+        },
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 48,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#000000",
+          "TINT_ALPHA": 0.7
+        }
+      ],
+      "TREE": {
+        "TINT": "#181818",
+        "LEAVES": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 128,
+            "y": 0,
+            "w": 64,
+            "h": 64
+          },
+          "TINT": "#000000"
+        },
+        "STALK": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 0,
+            "y": 64,
+            "w": 64,
+            "h": 64
+          }
+        },
+        "GEM_CHANCE": 0.0,
+        "TOUGHNESS": 5,
+        "SEED_DROP_CHANCE": 0.4,
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
+      }
+    },
+    {
+      "ITEM_ID": 64,
+      "ITEM_TYPE": "seed",
+      "SEED_ID": 64,
+      "NAME": "Brown Background Seed",
+      "GROWTIME": 5,
+      "FRUIT_DROPS": [
+        {
+          "ITEM_ID": 64,
+          "CHANCE": 0.2,
+          "MIN": 1,
+          "MAX": 1
+        },
+        {
+          "ITEM_ID": 39,
+          "CHANCE": 1.0,
+          "MIN": 2,
+          "MAX": 5
+        }
+      ],
+      "SEED_ATLAS_ID": "seed",
+      "SEED_ATLAS_TEXTURE": {
+        "x": 64,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "SEED_TINT": "#773c00",
+      "SEED_LAYERS": [
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 16,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#773c00",
+          "TINT_ALPHA": 0.6
+        },
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 64,
+            "y": 48,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#773c00",
+          "TINT_ALPHA": 0.7
+        }
+      ],
+      "TREE": {
+        "TINT": "#62522a",
+        "LEAVES": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 128,
+            "y": 0,
+            "w": 64,
+            "h": 64
+          },
+          "TINT": "#753a00"
+        },
+        "STALK": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 0,
+            "y": 64,
+            "w": 64,
+            "h": 64
+          }
+        },
+        "GEM_CHANCE": 0.0,
+        "TOUGHNESS": 5,
+        "SEED_DROP_CHANCE": 0.4,
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
+      }
+    },
+    {
+      "ITEM_ID": 65,
+      "ITEM_TYPE": "seed",
+      "SEED_ID": 65,
+      "NAME": "Cow Background Seed",
+      "GROWTIME": 15,
+      "FRUIT_DROPS": [
+        {
+          "ITEM_ID": 65,
+          "CHANCE": 0.2,
+          "MIN": 1,
+          "MAX": 1
+        },
+        {
+          "ITEM_ID": 40,
+          "CHANCE": 1.0,
+          "MIN": 2,
+          "MAX": 5
+        }
+      ],
+      "SEED_ATLAS_ID": "seed",
+      "SEED_ATLAS_TEXTURE": {
+        "x": 0,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "SEED_TINT": "#ffffff",
+      "SEED_LAYERS": [
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 0,
+            "y": 16,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#ffffff",
+          "TINT_ALPHA": 0.6
+        },
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 0,
+            "y": 64,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#000000",
+          "TINT_ALPHA": 1.0,
+          "OPACITY": 0.75
+        }
+      ],
+      "TREE": {
+        "TINT": "#ffffff",
+        "LEAVES": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 0,
+            "y": 0,
+            "w": 64,
+            "h": 64
+          }
+        },
+        "STALK": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 256,
+            "y": 64,
+            "w": 64,
+            "h": 64
+          }
+        },
+        "GEM_CHANCE": 0.0,
+        "TOUGHNESS": 5,
+        "SEED_DROP_CHANCE": 0.4,
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
+      }
+    },
+    {
+      "ITEM_ID": 66,
+      "ITEM_TYPE": "seed",
+      "SEED_ID": 66,
+      "NAME": "GRASS Seed",
+      "GROWTIME": 60,
+      "FRUIT_DROPS": [
+        {
+          "ITEM_ID": 66,
+          "CHANCE": 0.2,
+          "MIN": 1,
+          "MAX": 1
+        },
+        {
+          "ITEM_ID": 8,
+          "CHANCE": 1.0,
+          "MIN": 2,
+          "MAX": 5
+        }
+      ],
+      "SEED_ATLAS_ID": "seed",
+      "SEED_ATLAS_TEXTURE": {
+        "x": 16,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "SEED_TINT": "#17ff17",
+      "SEED_LAYERS": [
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 16,
+            "y": 16,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#17ff17",
+          "TINT_ALPHA": 0.2
+        },
+        {
+          "ATLAS_ID": "seed",
+          "ATLAS_TEXTURE": {
+            "x": 16,
+            "y": 48,
+            "w": 16,
+            "h": 16
+          },
+          "TINT": "#009b00"
+        }
+      ],
+      "TREE": {
+        "LEAVES": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 0,
+            "y": 0,
+            "w": 64,
+            "h": 64
+          },
+          "TINT": "#00ff40"
+        },
+        "STALK": {
+          "ATLAS_ID": "trees",
+          "ATLAS_TEXTURE": {
+            "x": 320,
+            "y": 64,
+            "w": 64,
+            "h": 64
+          }
+        },
+        "GEM_CHANCE": 0.0,
+        "TOUGHNESS": 5,
+        "SEED_DROP_CHANCE": 0.4,
+        "GEM_AMOUNT_MIN": 0,
+        "GEM_AMOUNT_MAX": 0
       }
     }
   ],

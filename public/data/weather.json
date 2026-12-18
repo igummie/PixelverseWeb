@@ -131,6 +131,12 @@
       "NAME": "BLOCKS1",
       "SRC": "/assets/atlases/BLOCKS1.png",
       "TILE_SIZE": 64
+    },
+    {
+      "ATLAS_ID": "backgrounds1",
+      "NAME": "BACKGROUNDS1",
+      "SRC": "/assets/atlases/BACKGROUNDS1.png",
+      "TILE_SIZE": 64
     }
   ],
   "backgrounds": []

@@ -109,6 +109,15 @@ def initialize_db() -> None:
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sbox_profiles (
+                steam_id TEXT PRIMARY KEY,
+                guest_profile_id INTEGER NOT NULL UNIQUE,
+                created_at INTEGER NOT NULL
+            )
+            """
+        )
 
         # migrate existing tables as needed
         columns = {
@@ -416,6 +425,60 @@ def get_or_create_guest_profile(device_id: str) -> dict[str, Any] | None:
         "gems": 0,
         "inventory": {},
         "inventory_slots": 20,
+    }
+
+
+def get_or_create_sbox_profile(steam_id: str, display_name: str) -> dict[str, Any]:
+    normalized_steam_id = str(steam_id or "").strip()
+    if not re.fullmatch(r"[0-9]{1,20}", normalized_steam_id) or int(normalized_steam_id) <= 0:
+        raise ValueError("Invalid s&box Steam ID")
+
+    username = "".join(character for character in str(display_name or "") if character.isprintable())
+    username = username.strip()[:32] or f"Player_{normalized_steam_id[-4:]}"
+
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            "SELECT guest_profile_id FROM sbox_profiles WHERE steam_id = ?",
+            (normalized_steam_id,),
+        ).fetchone()
+
+        if existing:
+            profile_id = int(existing["guest_profile_id"])
+            conn.execute(
+                "UPDATE guest_profiles SET username = ? WHERE id = ?",
+                (username, profile_id),
+            )
+        else:
+            now = int(time.time())
+            device_id = f"sbox_{secrets.token_hex(32)}"
+            cursor = conn.execute(
+                """
+                INSERT INTO guest_profiles
+                    (device_id, username, gems, inventory_slots, created_at)
+                VALUES (?, ?, 0, 20, ?)
+                """,
+                (device_id, username, now),
+            )
+            profile_id = int(cursor.lastrowid)
+            conn.execute(
+                "INSERT INTO sbox_profiles (steam_id, guest_profile_id, created_at) VALUES (?, ?, ?)",
+                (normalized_steam_id, profile_id, now),
+            )
+
+        profile = conn.execute(
+            "SELECT id, username, gems, inventory_json, inventory_slots FROM guest_profiles WHERE id = ?",
+            (profile_id,),
+        ).fetchone()
+        if not profile:
+            raise RuntimeError("s&box profile points to a missing player profile")
+
+    return {
+        "id": int(profile["id"]),
+        "username": str(profile["username"]),
+        "gems": max(0, int(profile["gems"])),
+        "inventory": parse_inventory_json(profile["inventory_json"]),
+        "inventory_slots": max(1, int(profile["inventory_slots"] or 20)),
     }
 
 

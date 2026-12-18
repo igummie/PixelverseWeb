@@ -12,6 +12,8 @@ import secrets
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +39,7 @@ from modules.player_data import (
     get_user_inventory,
     get_user_inventory_slots,
     get_news_seen_revision,
+    get_or_create_sbox_profile,
     set_user_inventory_slots,
     hash_password,
     initialize_db,
@@ -133,7 +136,7 @@ def load_local_env() -> None:
 
 
 load_local_env()
-PORT = int(os.getenv("PORT", "3000"))
+PORT = int(os.getenv("PORT", "8080"))
 PUBLIC_DIR = BASE_DIR / "public"
 BLOCKS_PATH = PUBLIC_DIR / "data" / "blocks.json"
 SEEDS_PATH = PUBLIC_DIR / "data" / "seeds.json"
@@ -495,6 +498,12 @@ class GuestLoginBody(BaseModel):
     deviceId: str = Field(min_length=12, max_length=128)
 
 
+class SboxLoginBody(BaseModel):
+    steamId: str = Field(min_length=1, max_length=20)
+    token: str = Field(min_length=1, max_length=4096)
+    displayName: str = Field(default="", max_length=64)
+
+
 class DevToolsPinBody(BaseModel):
     pin: str = Field(min_length=1, max_length=32)
 
@@ -729,6 +738,69 @@ def guest_login(payload: GuestLoginBody) -> dict[str, Any]:
         "user": {
             "id": guest_id,
             "username": guest_username,
+        },
+    }
+
+
+def validate_sbox_auth_token(steam_id: str, token: str) -> bool:
+    request = urllib.request.Request(
+        "https://public.facepunch.com/sbox/auth/token",
+        data=json.dumps({"steamid": int(steam_id), "token": token}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            if response.status != 200:
+                raise HTTPException(status_code=502, detail="Unable to validate s&box account")
+            result = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        if error.code in {400, 401, 403}:
+            return False
+        raise HTTPException(status_code=502, detail="Unable to validate s&box account") from error
+    except (urllib.error.URLError, TimeoutError) as error:
+        raise HTTPException(status_code=502, detail="Unable to reach s&box account validation") from error
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise HTTPException(status_code=502, detail="Invalid response from s&box account validation") from error
+
+    if not isinstance(result, dict):
+        raise HTTPException(status_code=502, detail="Invalid response from s&box account validation")
+
+    status = result.get("status", result.get("Status"))
+    verified_steam_id = result.get("steamid", result.get("SteamId"))
+    return status == "ok" and str(verified_steam_id) == steam_id
+
+
+@app.post("/api/auth/sbox")
+async def sbox_login(payload: SboxLoginBody) -> dict[str, Any]:
+    steam_id = payload.steamId.strip()
+    if not re.fullmatch(r"[0-9]{1,20}", steam_id) or not 0 < int(steam_id) <= (2**64 - 1):
+        raise HTTPException(status_code=422, detail="Invalid s&box Steam ID")
+
+    if not await asyncio.to_thread(validate_sbox_auth_token, steam_id, payload.token):
+        raise HTTPException(status_code=401, detail="Invalid s&box authentication token")
+
+    profile = await asyncio.to_thread(
+        get_or_create_sbox_profile,
+        steam_id,
+        payload.displayName,
+    )
+    profile_id = int(profile["id"])
+    guest_id = -(1_000_000 + profile_id)
+    token = create_token(
+        guest_id,
+        str(profile["username"]),
+        extra_claims={
+            "guestProfileId": profile_id,
+            "sboxSteamId": steam_id,
+        },
+    )
+    return {
+        "token": token,
+        "user": {
+            "id": guest_id,
+            "username": str(profile["username"]),
         },
     }
 

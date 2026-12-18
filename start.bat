@@ -4,7 +4,7 @@ setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
 
 set "SETTINGS_FILE=.server_console_settings.bat"
-set "PORT=3000"
+set "PORT=8080"
 set "AUTO_OPEN_BROWSER=0"
 set "PYTHON_CMD=py"
 if exist ".venv\Scripts\python.exe" (

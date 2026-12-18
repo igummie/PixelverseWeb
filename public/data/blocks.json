@@ -228,6 +228,12 @@
       "GEM_CHANCE": 0.12,
       "GEM_AMOUNT": 1,
       "GEM_AMOUNT_VAR": 1,
+      "SEED_IDS": [
+        {
+          "ID": 66,
+          "CHANCE": 0.2
+        }
+      ],
       "PLACEABLE": true
     },
     {
@@ -633,6 +639,12 @@
       "GEM_CHANCE": 0,
       "GEM_AMOUNT": 0,
       "GEM_AMOUNT_VAR": 0,
+      "SEED_IDS": [
+        {
+          "ID": 54,
+          "CHANCE": 0.2
+        }
+      ],
       "PLACEABLE": true,
       "BREAKABLE": true,
       "DROP_SELF": true,
@@ -655,6 +667,12 @@
       "GEM_CHANCE": 0,
       "GEM_AMOUNT": 0,
       "GEM_AMOUNT_VAR": 0,
+      "SEED_IDS": [
+        {
+          "ID": 55,
+          "CHANCE": 0.2
+        }
+      ],
       "PLACEABLE": true,
       "BREAKABLE": true,
       "DROP_SELF": true,
@@ -677,6 +695,12 @@
       "GEM_CHANCE": 0,
       "GEM_AMOUNT": 0,
       "GEM_AMOUNT_VAR": 0,
+      "SEED_IDS": [
+        {
+          "ID": 56,
+          "CHANCE": 0.2
+        }
+      ],
       "PLACEABLE": true,
       "BREAKABLE": true,
       "DROP_SELF": true,
@@ -699,6 +723,12 @@
       "GEM_CHANCE": 0,
       "GEM_AMOUNT": 0,
       "GEM_AMOUNT_VAR": 0,
+      "SEED_IDS": [
+        {
+          "ID": 57,
+          "CHANCE": 0.2
+        }
+      ],
       "PLACEABLE": true,
       "BREAKABLE": true,
       "DROP_SELF": true,
@@ -721,6 +751,12 @@
       "GEM_CHANCE": 0,
       "GEM_AMOUNT": 0,
       "GEM_AMOUNT_VAR": 0,
+      "SEED_IDS": [
+        {
+          "ID": 58,
+          "CHANCE": 0.2
+        }
+      ],
       "PLACEABLE": true,
       "BREAKABLE": true,
       "DROP_SELF": true,
@@ -743,6 +779,12 @@
       "GEM_CHANCE": 0,
       "GEM_AMOUNT": 0,
       "GEM_AMOUNT_VAR": 0,
+      "SEED_IDS": [
+        {
+          "ID": 59,
+          "CHANCE": 0.2
+        }
+      ],
       "PLACEABLE": true,
       "BREAKABLE": true,
       "DROP_SELF": true,
@@ -765,6 +807,12 @@
       "GEM_CHANCE": 0,
       "GEM_AMOUNT": 0,
       "GEM_AMOUNT_VAR": 0,
+      "SEED_IDS": [
+        {
+          "ID": 60,
+          "CHANCE": 0.2
+        }
+      ],
       "PLACEABLE": true,
       "BREAKABLE": true,
       "DROP_SELF": true,
@@ -787,6 +835,12 @@
       "GEM_CHANCE": 0,
       "GEM_AMOUNT": 0,
       "GEM_AMOUNT_VAR": 0,
+      "SEED_IDS": [
+        {
+          "ID": 61,
+          "CHANCE": 0.2
+        }
+      ],
       "PLACEABLE": true,
       "BREAKABLE": true,
       "DROP_SELF": true,
@@ -809,6 +863,12 @@
       "GEM_CHANCE": 0,
       "GEM_AMOUNT": 0,
       "GEM_AMOUNT_VAR": 0,
+      "SEED_IDS": [
+        {
+          "ID": 62,
+          "CHANCE": 0.2
+        }
+      ],
       "PLACEABLE": true,
       "BREAKABLE": true,
       "DROP_SELF": true,
@@ -831,6 +891,12 @@
       "GEM_CHANCE": 0,
       "GEM_AMOUNT": 0,
       "GEM_AMOUNT_VAR": 0,
+      "SEED_IDS": [
+        {
+          "ID": 63,
+          "CHANCE": 0.2
+        }
+      ],
       "PLACEABLE": true,
       "BREAKABLE": true,
       "DROP_SELF": true,
@@ -853,6 +919,12 @@
       "GEM_CHANCE": 0,
       "GEM_AMOUNT": 0,
       "GEM_AMOUNT_VAR": 0,
+      "SEED_IDS": [
+        {
+          "ID": 64,
+          "CHANCE": 0.2
+        }
+      ],
       "PLACEABLE": true,
       "BREAKABLE": true,
       "DROP_SELF": true,
@@ -875,6 +947,12 @@
       "GEM_CHANCE": 0,
       "GEM_AMOUNT": 0,
       "GEM_AMOUNT_VAR": 0,
+      "SEED_IDS": [
+        {
+          "ID": 65,
+          "CHANCE": 0.2
+        }
+      ],
       "PLACEABLE": true,
       "BREAKABLE": true,
       "DROP_SELF": true,

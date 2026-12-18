@@ -1,6 +1,6 @@
 {
-  "activeId": "",
-  "activeRevision": 12,
+  "activeId": "welcome",
+  "activeRevision": 17,
   "pages": [
     {
       "id": "welcome",
@@ -14,7 +14,7 @@
       "buttonAction": "close",
       "buttonUrl": "",
       "revision": 2,
-      "updatedAt": 1789625597
+      "updatedAt": 1797589390
     },
     {
       "id": "news-2",
@@ -28,7 +28,7 @@
       "buttonAction": "close",
       "buttonUrl": "",
       "revision": 8,
-      "updatedAt": 1789625597
+      "updatedAt": 1797589390
     }
   ]
 }

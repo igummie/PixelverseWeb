@@ -1,0 +1,91 @@
+PIXELVERSE S&BOX CONTENT GUIDE
+==============================
+
+HOW CONTENT REACHES S&BOX
+-------------------------
+
+Block and seed definitions are served by the Pixelverse backend through
+/api/bootstrap. The s&box client reads those definitions when it authenticates
+and joins the game. Do not copy blocks.json or seeds.json into the s&box project.
+
+The art files are different: the s&box project needs local copies of atlas
+images. After adding or changing atlas art, run this from D:\PixelverseWeb:
+
+    py scripts\sync_sbox_assets.py
+
+The default destination is D:\SBox\pixelverse. To use another s&box project:
+
+    py scripts\sync_sbox_assets.py --sbox-project "D:\SBox\pixelverse"
+
+To see what would be copied without changing anything:
+
+    py scripts\sync_sbox_assets.py --dry-run
+
+The tool copies PNG and SVG files from public\assets\atlases and PNG files from
+public\assets\texture47. It validates atlas and Texture47 references first. It
+does not delete files, modify catalog JSON, or copy server-only Texture47
+configuration; that configuration is included in /api/bootstrap.
+
+After syncing, reload the s&box game or re-authenticate so it fetches the latest
+definitions and atlas textures.
+
+
+ADDING A BLOCK
+--------------
+
+1. Add the block to public\data\blocks.json (or use the web block/atlas editors
+   where applicable). Give it a unique ITEM_ID/ID, a NAME, and the correct
+   BLOCK_TYPE. Keep IDs consistent with world generation, runtime roles, and
+   any other block references.
+2. For a regular atlas sprite, set ATLAS_ID and ATLAS_TEXTURE with pixel
+   coordinates x, y, w, and h. Add an atlas entry to the top-level atlases
+   array if that image is new:
+
+       {
+         "ATLAS_ID": "my_blocks",
+         "NAME": "MY_BLOCKS",
+         "SRC": "/assets/atlases/my_blocks.png",
+         "TILE_SIZE": 64
+       }
+
+   Put the image at public\assets\atlases\my_blocks.png, then run the sync tool.
+   The manifest ATLAS_ID must match the item's ATLAS_ID.
+3. Use TEXTURE47_ID for an autotiled Texture47 block instead. Add its PNG at
+   public\assets\texture47\<id>.png and its settings at
+   public\assets\texture47\configs\<id>.json. The block's TEXTURE47_ID must
+   match both filenames. The sync tool checks these references.
+4. Configure gameplay fields such as TOUGHNESS, PLACEABLE, BREAKABLE,
+   DROP_SELF, GEM_CHANCE, and BLOCK_TYPE as appropriate. Use BLOCK_TYPE
+   BACKGROUND for wallpapers/background-layer tiles.
+5. Run the sync tool, then reload/re-authenticate the s&box client.
+
+
+ADDING A SEED OR TREE
+---------------------
+
+1. Add the seed to the top-level seeds array in public\data\seeds.json. Use a
+   unique ITEM_ID, ITEM_TYPE "seed", a display NAME, and GROWTIME in seconds.
+2. Set SEED_ATLAS_ID and SEED_ATLAS_TEXTURE, or define SEED_LAYERS for a
+   layered seed icon. Atlas IDs must be registered in the top-level atlases
+   array in seeds.json or blocks.json.
+3. Add a TREE object with STALK and LEAVES entries. Each part needs ATLAS_ID
+   and ATLAS_TEXTURE (x, y, w, h). Optional TINT, TINT_ALPHA, and OPACITY
+   control its appearance. Add the tree atlas to an atlases manifest if it is
+   new, and place the image in public\assets\atlases.
+4. Define FRUIT_DROPS on the seed (or inside TREE) to describe harvestable
+   drops. Entries use ITEM_ID, CHANCE, MIN, MAX, and optionally ITEM_TYPE.
+   The s&box client shows tangible fruit drops on mature trees; seed drops are
+   not drawn as fruit. The server remains authoritative for harvest results.
+5. Run the sync tool, then reload/re-authenticate the s&box client.
+
+The existing seed and tree atlases are registered in seeds.json as "seed" and
+"trees". Reuse those IDs when adding sprites to the existing images; register a
+new ID and source path when using a new atlas image.
+
+
+ZOOM INPUTS
+-----------
+
+The s&box client supports mouse-wheel zoom and the ZoomIn/ZoomOut actions. The
+default keyboard bindings are = and -. Players can rebind these through s&box
+input settings.
