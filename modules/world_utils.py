@@ -1466,20 +1466,33 @@ def enforce_bedrock_under_door(
                         foreground[old_index] = air_block_id
                         changed = True
 
-    floor_y = door["y"] + 1
-    if floor_y < 0 or floor_y >= height:
-        return changed
-
-    index = floor_y * width + door["x"]
     foreground = world.get("foreground")
-    if not isinstance(foreground, list) or index >= len(foreground):
+    if not isinstance(foreground, list):
         return changed
 
     door_index = door["y"] * width + door["x"]
-    if door_index < len(foreground) and int(foreground[door_index]) != door_block_id:
+    if door_index >= len(foreground):
+        return changed
+    if int(foreground[door_index]) != door_block_id:
         foreground[door_index] = door_block_id
         changed = True
 
+    if door_block_id != air_block_id:
+        for index, tile_id in enumerate(foreground):
+            if index != door_index and int(tile_id) == door_block_id:
+                foreground[index] = air_block_id
+                changed = True
+        background = world.get("background")
+        if isinstance(background, list):
+            for index, tile_id in enumerate(background):
+                if int(tile_id) == door_block_id:
+                    background[index] = air_block_id
+                    changed = True
+
+    floor_y = door["y"] + 1
+    if floor_y >= height:
+        return changed
+    index = floor_y * width + door["x"]
     if int(foreground[index]) == bedrock_block_id:
         return changed
 
@@ -1536,8 +1549,8 @@ def save_world(world: Dict[str, Any]) -> None:
             )
             return
 
-        door = sanitize_door(world.get("door"), world["width"], world["height"])
-        world["door"] = door
+        enforce_bedrock_under_door(world)
+        door = world["door"]
         tiles_json = json.dumps(
             {
                 "foreground": world["foreground"],

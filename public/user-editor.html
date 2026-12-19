@@ -1,0 +1,1017 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pixelverse User Editor</title>
+    <link rel="stylesheet" href="/styles/user-editor.css?v=3" />
+  </head>
+  <body>
+    <nav class="editorSwitcher" aria-label="Editor Switcher">
+      <a href="/texture47-editor.html">Texture47</a>
+      <a href="/atlas-editor.html">Block</a>
+      <a href="/seed-editor.html">Seed</a>
+      <a href="/splice-editor.html">Splice</a>
+      <a href="/weather-editor.html">Weather</a>
+      <a href="/event-editor.html">Event</a>
+      <a href="/news-editor.html">News</a>
+      <a href="/item-manager.html">Items</a>
+      <a href="/world-editor.html">World</a>
+      <a class="active" href="/user-editor.html">Users</a>
+    </nav>
+
+    <main class="editor">
+      <header class="toolbar panel">
+        <div>
+          <h1>User Editor</h1>
+          <p>Changes are only saved when you choose Save changes.</p>
+        </div>
+        <button id="reloadBtn" class="secondary" type="button">Reload profiles</button>
+        <span id="status" role="status">Loading profiles…</span>
+      </header>
+
+      <div class="columns">
+        <section class="panel profilePanel">
+          <label for="profileSelect">Profile</label>
+          <select id="profileSelect" size="18" aria-label="Choose a user profile"></select>
+          <p class="hint">Registered accounts, guests, and s&amp;box-linked profiles are listed. Select a profile to see its last login; older history may not be recorded.</p>
+        </section>
+
+        <section class="panel detailsPanel" aria-label="Profile details">
+          <h2 id="profileTitle">Select a profile</h2>
+          <p id="profileMeta" class="hint">Profile details will appear here.</p>
+
+          <div id="profileFields" hidden>
+            <section id="accountFields" class="formGrid">
+              <label>Permission level
+                <select id="permissionLevel"></select>
+              </label>
+              <label>Name color
+                <input id="nameColor" type="color" value="#ffffff" />
+              </label>
+              <label>Gems
+                <input id="gems" type="number" min="0" max="1000000000" step="1" />
+              </label>
+            </section>
+
+            <section id="inventorySection">
+              <div class="sectionHeading">
+                <h3>Inventory</h3>
+                <label class="slotLimit">Slots
+                  <input id="inventorySlots" type="number" min="1" max="1000" step="1" />
+                </label>
+              </div>
+              <p class="hint inventoryHint">Click a filled slot to change its item or count, or remove it. Click an empty slot to add an item.</p>
+              <div class="inventoryGridFrame">
+                <div id="inventoryGrid" class="inventoryGrid" aria-label="Inventory slots"></div>
+              </div>
+            </section>
+
+            <section class="moderation">
+              <h3>Moderation</h3>
+              <label class="banToggle">
+                <input id="isBanned" type="checkbox" />
+                Ban this profile (permanent until unbanned)
+              </label>
+              <button id="kickBtn" class="secondary" type="button">Kick from world</button>
+              <section id="deleteSection" class="deleteSection" hidden>
+                <h4>Delete account or profile</h4>
+                <p id="deleteHelp" class="hint">Only Owners can delete profiles. Owner and current accounts are protected.</p>
+                <button id="deleteAccountBtn" class="deleteAccountButton" type="button" disabled>Delete account</button>
+              </section>
+              <section id="guestPurgeSection" class="deleteSection" hidden>
+                <h4>Purge inactive guests</h4>
+                <p class="hint">Only offline regular guests are included. Registered accounts, s&amp;box profiles, and Owner profiles are excluded. Existing guests start tracking from this update.</p>
+                <label class="purgeDaysLabel" for="guestPurgeDays">No server connection for at least
+                  <input id="guestPurgeDays" type="number" min="1" max="36500" step="1" value="30" />
+                  days
+                </label>
+                <div class="purgePreviewRow">
+                  <p id="guestPurgePreview" class="hint" role="status">Enter days and preview eligible guests.</p>
+                  <button id="refreshGuestPurgeBtn" class="secondary" type="button">Refresh preview</button>
+                </div>
+                <button id="purgeGuestsBtn" class="deleteAccountButton" type="button" disabled>Review purge</button>
+              </section>
+            </section>
+
+            <footer class="actions">
+              <button id="saveBtn" type="button" disabled>Save changes</button>
+            </footer>
+          </div>
+
+          <dialog id="slotDialog" class="slotDialog" aria-labelledby="slotDialogTitle">
+            <header class="slotDialogHeader">
+              <div>
+                <h2 id="slotDialogTitle">Edit inventory slot</h2>
+                <p id="slotDialogHelp" class="hint">Choose an item below or enter an item type and ID.</p>
+              </div>
+              <button id="closeSlotDialogBtn" class="secondary" type="button" aria-label="Close">×</button>
+            </header>
+            <div class="slotDialogBody">
+              <section class="itemPicker">
+                <div class="pickerFilters">
+                  <label>Search items
+                    <input id="itemSearch" type="search" placeholder="Name or ID" />
+                  </label>
+                  <label>Show
+                    <select id="itemTypeFilter">
+                      <option value="all">All catalog items</option>
+                      <option value="block">Blocks</option>
+                      <option value="seed">Seeds</option>
+                    </select>
+                  </label>
+                </div>
+                <div id="itemCatalogGrid" class="itemCatalogGrid" aria-label="Available items"></div>
+              </section>
+              <aside class="slotEditControls">
+                <h3>Selected item</h3>
+                <div id="selectedItemPreview" class="selectedItemPreview">
+                  <span id="selectedItemIcon" class="selectedItemIcon"></span>
+                  <span id="selectedItemName">No item selected</span>
+                </div>
+                <label>Item type
+                  <select id="selectedItemType">
+                    <option value="block">Block</option>
+                    <option value="seed">Seed</option>
+                    <option value="furniture">Furniture</option>
+                    <option value="clothes">Clothes</option>
+                  </select>
+                </label>
+                <label>Item ID
+                  <input id="selectedItemId" type="number" min="0" step="1" />
+                </label>
+                <button id="useManualItemBtn" class="secondary" type="button">Use this item</button>
+                <label>Count
+                  <input id="slotItemCount" type="number" min="1" max="1000000000" step="1" value="1" />
+                </label>
+                <p id="slotDialogError" class="errorText" role="alert"></p>
+              </aside>
+            </div>
+            <footer class="slotDialogActions">
+              <button id="removeSlotBtn" class="danger" type="button">Remove item</button>
+              <span class="actionSpacer"></span>
+              <button id="cancelSlotBtn" class="secondary" type="button">Cancel</button>
+              <button id="applySlotBtn" type="button" disabled>Apply slot</button>
+            </footer>
+          </dialog>
+        </section>
+      </div>
+
+      <dialog id="deleteDialog" class="deleteDialog" aria-labelledby="deleteDialogTitle">
+        <form id="deleteForm">
+          <header class="deleteDialogHeader">
+            <div>
+              <h2 id="deleteDialogTitle">Permanently delete profile?</h2>
+              <p class="hint">This removes the profile and its saved inventory and gems. This cannot be undone.</p>
+            </div>
+            <button id="closeDeleteDialogBtn" class="secondary" type="button" aria-label="Close">×</button>
+          </header>
+          <div class="deleteDialogBody">
+            <p>Target: <strong id="deleteTargetName"></strong></p>
+            <label for="deletePin">Deletion PIN</label>
+            <input id="deletePin" type="password" inputmode="numeric" autocomplete="off" required />
+            <p id="deleteError" class="errorText" role="alert"></p>
+          </div>
+          <footer class="deleteDialogActions">
+            <button id="cancelDeleteBtn" class="secondary" type="button">Cancel</button>
+            <button id="confirmDeleteBtn" class="deleteAccountButton" type="submit">Delete permanently</button>
+          </footer>
+        </form>
+      </dialog>
+
+      <dialog id="guestPurgeDialog" class="deleteDialog" aria-labelledby="guestPurgeDialogTitle">
+        <form id="guestPurgeForm">
+          <header class="deleteDialogHeader">
+            <div>
+              <h2 id="guestPurgeDialogTitle">Confirm guest purge</h2>
+              <p class="hint">This permanently deletes matching regular guest profiles and their saved progress. s&amp;box profiles are not included.</p>
+            </div>
+            <button id="closeGuestPurgeDialogBtn" class="secondary" type="button" aria-label="Close">×</button>
+          </header>
+          <div class="deleteDialogBody">
+            <p id="guestPurgeSummary"></p>
+            <label for="guestPurgePin">Deletion PIN</label>
+            <input id="guestPurgePin" type="password" inputmode="numeric" autocomplete="off" required />
+            <p id="guestPurgeError" class="errorText" role="alert"></p>
+          </div>
+          <footer class="deleteDialogActions">
+            <button id="cancelGuestPurgeBtn" class="secondary" type="button">Cancel</button>
+            <button id="confirmGuestPurgeBtn" class="deleteAccountButton" type="submit">Purge matching guests</button>
+          </footer>
+        </form>
+      </dialog>
+    </main>
+
+    <script>
+      const profileSelect = document.getElementById("profileSelect");
+      const profileFields = document.getElementById("profileFields");
+      const profileTitle = document.getElementById("profileTitle");
+      const profileMeta = document.getElementById("profileMeta");
+      const permissionLevel = document.getElementById("permissionLevel");
+      const nameColor = document.getElementById("nameColor");
+      const gems = document.getElementById("gems");
+      const inventorySlots = document.getElementById("inventorySlots");
+      const inventoryGrid = document.getElementById("inventoryGrid");
+      const accountFields = document.getElementById("accountFields");
+      const inventorySection = document.getElementById("inventorySection");
+      const isBanned = document.getElementById("isBanned");
+      const saveBtn = document.getElementById("saveBtn");
+      const kickBtn = document.getElementById("kickBtn");
+      const deleteSection = document.getElementById("deleteSection");
+      const deleteAccountBtn = document.getElementById("deleteAccountBtn");
+      const deleteHelp = document.getElementById("deleteHelp");
+      const deleteDialog = document.getElementById("deleteDialog");
+      const deleteForm = document.getElementById("deleteForm");
+      const deleteTargetName = document.getElementById("deleteTargetName");
+      const deletePin = document.getElementById("deletePin");
+      const deleteError = document.getElementById("deleteError");
+      const confirmDeleteBtn = document.getElementById("confirmDeleteBtn");
+      const guestPurgeSection = document.getElementById("guestPurgeSection");
+      const guestPurgeDays = document.getElementById("guestPurgeDays");
+      const guestPurgePreview = document.getElementById("guestPurgePreview");
+      const refreshGuestPurgeBtn = document.getElementById("refreshGuestPurgeBtn");
+      const purgeGuestsBtn = document.getElementById("purgeGuestsBtn");
+      const guestPurgeDialog = document.getElementById("guestPurgeDialog");
+      const guestPurgeForm = document.getElementById("guestPurgeForm");
+      const guestPurgeSummary = document.getElementById("guestPurgeSummary");
+      const guestPurgePin = document.getElementById("guestPurgePin");
+      const guestPurgeError = document.getElementById("guestPurgeError");
+      const confirmGuestPurgeBtn = document.getElementById("confirmGuestPurgeBtn");
+      const status = document.getElementById("status");
+      const slotDialog = document.getElementById("slotDialog");
+      const slotDialogTitle = document.getElementById("slotDialogTitle");
+      const slotDialogHelp = document.getElementById("slotDialogHelp");
+      const itemSearch = document.getElementById("itemSearch");
+      const itemTypeFilter = document.getElementById("itemTypeFilter");
+      const itemCatalogGrid = document.getElementById("itemCatalogGrid");
+      const selectedItemIcon = document.getElementById("selectedItemIcon");
+      const selectedItemName = document.getElementById("selectedItemName");
+      const selectedItemType = document.getElementById("selectedItemType");
+      const selectedItemId = document.getElementById("selectedItemId");
+      const slotItemCount = document.getElementById("slotItemCount");
+      const slotDialogError = document.getElementById("slotDialogError");
+      const applySlotBtn = document.getElementById("applySlotBtn");
+      const removeSlotBtn = document.getElementById("removeSlotBtn");
+      let profiles = [];
+      let actorPermissionLevel = "Player";
+      let actorProfileType = null;
+      let actorProfileId = null;
+      let canEditProfileData = false;
+      let canManageCurrentProfile = false;
+      let purgePreviewCount = null;
+      let purgePreviewDays = null;
+      let purgePreviewRequest = 0;
+      let inventoryDraft = {};
+      let itemCatalog = [];
+      let blocksById = new Map();
+      let seedsById = new Map();
+      let atlasImages = new Map();
+      let texture47Sprites = new Map();
+      let spriteCache = new Map();
+      let itemDefinitionsLoaded = false;
+      let editingSlot = null;
+      let selectedItem = null;
+      const rank = { Player: 0, Mod: 1, Admin: 2, Owner: 3 };
+
+      async function requestJson(url, options = {}) {
+        const response = await fetch(url, {
+          ...options,
+          headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
+        return data;
+      }
+
+      function currentProfile() {
+        const [profileType, rawId] = profileSelect.value.split(":");
+        const profileId = Number(rawId);
+        return profiles.find((profile) => profile.profileType === profileType && profile.id === profileId) || null;
+      }
+
+      function canDeleteProfile(profile) {
+        return Boolean(profile)
+          && actorPermissionLevel === "Owner"
+          && profile.permissionLevel !== "Owner"
+          && !(actorProfileType === profile.profileType && actorProfileId === profile.id);
+      }
+
+      function normalizedNameColor(value) {
+        return /^#[0-9a-f]{6}$/i.test(String(value || "")) ? value : "#FFFFFF";
+      }
+
+      function updateProfileOptionColor(profile, color = profile.nameColor) {
+        const option = Array.from(profileSelect.options).find(
+          (entry) => entry.value === `${profile.profileType}:${profile.id}`,
+        );
+        if (option) option.style.color = normalizedNameColor(color);
+      }
+
+      function markDirty() {
+        saveBtn.disabled = false;
+      }
+
+      function inventoryEntries() {
+        return Object.entries(inventoryDraft)
+          .map(([key, count]) => {
+            const [itemType, rawId] = key.split(":", 2);
+            return { key, itemType, itemId: Number(rawId), count: Number(count) };
+          })
+          .filter((entry) => Number.isInteger(entry.itemId) && entry.itemId >= 0 && entry.count > 0)
+          .sort((a, b) => a.key.localeCompare(b.key));
+      }
+
+      function itemName(itemType, itemId) {
+        if (itemType === "block") return String(blocksById.get(itemId)?.NAME || `Block ${itemId}`);
+        if (itemType === "seed") {
+          return String(seedsById.get(itemId)?.NAME || blocksById.get(itemId)?.NAME || `Seed ${itemId}`);
+        }
+        return `${itemType === "clothes" ? "Clothes" : "Furniture"} ${itemId}`;
+      }
+
+      function imageForAtlas(atlasId) {
+        return atlasImages.get(String(atlasId ?? "").toLowerCase());
+      }
+
+      function createLayerSprite(layer) {
+        const rect = layer?.ATLAS_TEXTURE;
+        const image = imageForAtlas(layer?.ATLAS_ID);
+        if (!image?.complete || !image.naturalWidth || !rect || Number(rect.w) <= 0 || Number(rect.h) <= 0) return null;
+        const key = JSON.stringify([layer.ATLAS_ID, rect, layer.TINT, layer.TINT_ALPHA, layer.OPACITY]);
+        if (spriteCache.has(key)) return spriteCache.get(key);
+        const sprite = document.createElement("canvas");
+        sprite.width = Math.max(1, Math.floor(Number(rect.w)));
+        sprite.height = Math.max(1, Math.floor(Number(rect.h)));
+        const context = sprite.getContext("2d");
+        context.imageSmoothingEnabled = false;
+        context.drawImage(image, Number(rect.x) || 0, Number(rect.y) || 0, sprite.width, sprite.height, 0, 0, sprite.width, sprite.height);
+        if (/^#[0-9a-f]{6}$/i.test(String(layer.TINT || ""))) {
+          context.globalCompositeOperation = "source-atop";
+          context.globalAlpha = Math.max(0, Math.min(1, Number(layer.TINT_ALPHA ?? 0.35)));
+          context.fillStyle = layer.TINT;
+          context.fillRect(0, 0, sprite.width, sprite.height);
+          context.globalAlpha = 1;
+          context.globalCompositeOperation = "source-over";
+        }
+        const opacity = Number(layer.OPACITY);
+        if (Number.isFinite(opacity) && opacity < 1) {
+          context.globalCompositeOperation = "destination-in";
+          context.globalAlpha = Math.max(0, Math.min(1, opacity));
+          context.fillRect(0, 0, sprite.width, sprite.height);
+          context.globalAlpha = 1;
+          context.globalCompositeOperation = "source-over";
+        }
+        spriteCache.set(key, sprite);
+        return sprite;
+      }
+
+      function texture47Id(block) {
+        const explicit = String(block?.TEXTURE47_ID || "").trim().toLowerCase();
+        if (explicit) return explicit;
+        if (block?.ATLAS_TEXTURE && typeof block.ATLAS_TEXTURE === "object") return "";
+        return String(block?.ATLAS_ID || "").trim().toLowerCase();
+      }
+
+      function getItemSprite(itemId, itemType) {
+        const numericId = Number(itemId);
+        if (!Number.isInteger(numericId) || numericId < 0) return null;
+        const type = String(itemType || "seed").toLowerCase();
+        const cacheKey = `${type}:${numericId}`;
+        if (spriteCache.has(cacheKey)) return spriteCache.get(cacheKey);
+        const getSeedSprite = () => {
+          const seed = seedsById.get(numericId);
+          const layers = Array.isArray(seed?.SEED_LAYERS) && seed.SEED_LAYERS.length
+            ? seed.SEED_LAYERS
+            : [{ ATLAS_ID: seed?.SEED_ATLAS_ID, ATLAS_TEXTURE: seed?.SEED_ATLAS_TEXTURE, TINT: seed?.SEED_TINT }];
+          const parts = layers.map(createLayerSprite).filter(Boolean);
+          if (!parts.length) return null;
+          const sprite = document.createElement("canvas");
+          sprite.width = Math.max(...parts.map((part) => part.width));
+          sprite.height = Math.max(...parts.map((part) => part.height));
+          const context = sprite.getContext("2d");
+          context.imageSmoothingEnabled = false;
+          for (const part of parts) context.drawImage(part, 0, 0, sprite.width, sprite.height);
+          return sprite;
+        };
+        const getBlockSprite = () => {
+          const block = blocksById.get(numericId);
+          const texture47 = texture47Sprites.get(texture47Id(block));
+          if (texture47) {
+            const variants = texture47.maskVariants.get(0) || texture47.maskVariants.get(255) || [texture47.fallbackIndex];
+            const variant = variants[0] ?? texture47.fallbackIndex;
+            const sprite = document.createElement("canvas");
+            sprite.width = texture47.tileWidth;
+            sprite.height = texture47.tileHeight;
+            sprite.getContext("2d").drawImage(
+              texture47.image,
+              (variant % texture47.columns) * texture47.tileWidth,
+              Math.floor(variant / texture47.columns) * texture47.tileHeight,
+              texture47.tileWidth,
+              texture47.tileHeight,
+              0,
+              0,
+              sprite.width,
+              sprite.height,
+            );
+            return sprite;
+          }
+          return block ? createLayerSprite({
+            ...block,
+            ATLAS_TEXTURE: block.ATLAS_TEXTURE || block.ATLAS_TEXTURE_VARIANTS?.[0],
+          }) : null;
+        };
+        const sprite = type === "block"
+          ? getBlockSprite() || getSeedSprite()
+          : getSeedSprite() || getBlockSprite();
+        if (sprite) spriteCache.set(cacheKey, sprite);
+        return sprite;
+      }
+
+      async function loadTexture47Sprite(id) {
+        try {
+          const image = new Image();
+          image.src = `/assets/texture47/${encodeURIComponent(id)}.png`;
+          await image.decode();
+          let response = await fetch(`/assets/texture47/configs/${encodeURIComponent(id)}.json`);
+          if (!response.ok) response = await fetch(`/assets/texture47/${encodeURIComponent(id)}.json`);
+          const config = response.ok ? await response.json() : {};
+          const columns = Math.max(1, Math.floor(Number(config.columns) || 8));
+          const rows = Math.max(1, Math.floor(Number(config.rows) || 6));
+          const maskVariants = new Map();
+          if (config.maskVariants && typeof config.maskVariants === "object") {
+            for (const [mask, variants] of Object.entries(config.maskVariants)) {
+              const valid = Array.isArray(variants) ? variants.map(Number).filter((value) => Number.isInteger(value) && value >= 0) : [];
+              if (valid.length) maskVariants.set(Number(mask), valid);
+            }
+          }
+          if (!maskVariants.size && Array.isArray(config.maskOrder)) {
+            config.maskOrder.forEach((mask, index) => {
+              const value = Number(mask);
+              if (Number.isInteger(value) && value >= 0) maskVariants.set(value, [index]);
+            });
+          }
+          texture47Sprites.set(id, {
+            image,
+            columns,
+            tileWidth: Math.floor(image.naturalWidth / columns),
+            tileHeight: Math.floor(image.naturalHeight / rows),
+            maskVariants,
+            fallbackIndex: maskVariants.get(255)?.[0] ?? 0,
+          });
+          return true;
+        } catch (error) {
+          console.warn(`Could not load Texture47 inventory icon ${id}`, error);
+          return false;
+        }
+      }
+
+      async function loadItemDefinitions() {
+        const data = await requestJson("/api/tools/seeds/editor-data");
+        blocksById = new Map((data.blocks || []).map((block) => [Number(block.ITEM_ID ?? block.ID), block]));
+        seedsById = new Map((data.seeds || []).map((seed) => [Number(seed.ITEM_ID ?? seed.SEED_ID), seed]));
+        const atlases = data.atlases || [];
+        const imageResults = await Promise.all(atlases.map((atlas) => new Promise((resolve) => {
+          const key = String(atlas?.ATLAS_ID ?? "").toLowerCase();
+          if (!key || !atlas?.SRC) {
+            resolve(true);
+            return;
+          }
+          const image = new Image();
+          image.onload = () => resolve(true);
+          image.onerror = () => resolve(false);
+          image.src = atlas.SRC;
+          atlasImages.set(key, image);
+        })));
+        const textureIds = new Set(
+          [...blocksById.values()].map(texture47Id).filter(Boolean),
+        );
+        const textureResults = await Promise.all(Array.from(textureIds, loadTexture47Sprite));
+        itemCatalog = [
+          ...Array.from(blocksById, ([itemId, item]) => ({
+            itemType: "block",
+            itemId,
+            name: String(item.NAME || `Block ${itemId}`),
+          })),
+          ...Array.from(seedsById, ([itemId, item]) => ({
+            itemType: "seed",
+            itemId,
+            name: String(item.NAME || `Seed ${itemId}`),
+          })),
+        ].sort((a, b) => a.name.localeCompare(b.name) || a.itemType.localeCompare(b.itemType));
+        itemDefinitionsLoaded = true;
+        renderInventoryGrid();
+        renderItemCatalog();
+        if (imageResults.includes(false) || textureResults.includes(false)) {
+          status.textContent = "Some item icons could not load; those items show fallback icons.";
+        }
+      }
+
+      function appendItemIcon(parent, itemType, itemId) {
+        const sprite = getItemSprite(itemId, itemType);
+        if (sprite) {
+          const icon = document.createElement("img");
+          icon.className = "inventoryItemIcon";
+          icon.alt = "";
+          icon.src = sprite.toDataURL("image/png");
+          parent.append(icon);
+          return;
+        }
+        const fallback = document.createElement("span");
+        fallback.className = "inventoryItemFallback";
+        fallback.textContent = String(itemType || "?").slice(0, 1).toUpperCase();
+        parent.append(fallback);
+      }
+
+      function renderInventoryGrid() {
+        inventoryGrid.replaceChildren();
+        const entries = inventoryEntries();
+        const requestedSlots = Number(inventorySlots.value);
+        const slotCount = Math.max(Number.isInteger(requestedSlots) && requestedSlots > 0 ? requestedSlots : 20, entries.length);
+        for (let index = 0; index < slotCount; index += 1) {
+          const entry = entries[index];
+          const slot = document.createElement("button");
+          slot.type = "button";
+          slot.className = `inventorySlot${entry ? "" : " empty"}`;
+          slot.disabled = !canManageCurrentProfile;
+          slot.setAttribute("aria-label", entry
+            ? `${itemName(entry.itemType, entry.itemId)} x${entry.count}, click to edit`
+            : `Empty inventory slot ${index + 1}, click to add an item`);
+          if (entry) {
+            appendItemIcon(slot, entry.itemType, entry.itemId);
+            const count = document.createElement("span");
+            count.className = "inventoryItemCount";
+            count.textContent = String(entry.count);
+            slot.append(count);
+            slot.title = `${itemName(entry.itemType, entry.itemId)} x${entry.count}`;
+          }
+          slot.addEventListener("click", () => openSlotEditor(index, entry || null));
+          inventoryGrid.append(slot);
+        }
+      }
+
+      function renderItemCatalog() {
+        const query = itemSearch.value.trim().toLowerCase();
+        const typeFilter = itemTypeFilter.value;
+        itemCatalogGrid.replaceChildren();
+        const entries = itemCatalog.filter((item) => {
+          if (typeFilter !== "all" && item.itemType !== typeFilter) return false;
+          return !query || `${item.name} ${item.itemType} ${item.itemId}`.toLowerCase().includes(query);
+        });
+        for (const entry of entries) {
+          const card = document.createElement("button");
+          card.type = "button";
+          card.className = "catalogItem";
+          if (selectedItem?.itemType === entry.itemType && selectedItem?.itemId === entry.itemId) {
+            card.classList.add("selected");
+          }
+          appendItemIcon(card, entry.itemType, entry.itemId);
+          const name = document.createElement("span");
+          name.className = "catalogItemName";
+          name.textContent = entry.name;
+          const id = document.createElement("small");
+          id.textContent = `${entry.itemType} · ${entry.itemId}`;
+          card.append(name, id);
+          card.title = `${entry.name} (${entry.itemType}:${entry.itemId})`;
+          card.addEventListener("click", () => selectInventoryItem(entry.itemType, entry.itemId));
+          itemCatalogGrid.append(card);
+        }
+        if (!entries.length) {
+          const empty = document.createElement("p");
+          empty.className = "hint catalogEmpty";
+          empty.textContent = itemDefinitionsLoaded ? "No matching items." : "Loading item catalog…";
+          itemCatalogGrid.append(empty);
+        }
+      }
+
+      function renderSelectedItem() {
+        selectedItemIcon.replaceChildren();
+        if (!selectedItem) {
+          selectedItemName.textContent = "No item selected";
+          applySlotBtn.disabled = true;
+          return;
+        }
+        appendItemIcon(selectedItemIcon, selectedItem.itemType, selectedItem.itemId);
+        selectedItemName.textContent = `${selectedItem.name} (${selectedItem.itemType}:${selectedItem.itemId})`;
+        applySlotBtn.disabled = !canManageCurrentProfile;
+      }
+
+      function selectInventoryItem(itemType, itemId) {
+        const normalizedType = String(itemType || "block").toLowerCase();
+        const numericId = Number(itemId);
+        if (!["block", "seed", "furniture", "clothes"].includes(normalizedType)
+            || !Number.isInteger(numericId) || numericId < 0) {
+          return false;
+        }
+        selectedItem = {
+          itemType: normalizedType,
+          itemId: numericId,
+          name: itemName(normalizedType, numericId),
+        };
+        selectedItemType.value = normalizedType;
+        selectedItemId.value = String(numericId);
+        renderSelectedItem();
+        renderItemCatalog();
+        return true;
+      }
+
+      function openSlotEditor(index, entry) {
+        editingSlot = index;
+        selectedItem = entry ? {
+          itemType: entry.itemType,
+          itemId: entry.itemId,
+          name: itemName(entry.itemType, entry.itemId),
+        } : null;
+        slotDialogTitle.textContent = entry ? "Edit inventory slot" : "Add to inventory";
+        slotDialogHelp.textContent = entry
+          ? "Choose a different item, change the count, or remove this item."
+          : "Choose an item below or enter an item type and ID.";
+        slotItemCount.value = String(entry?.count || 1);
+        selectedItemType.value = entry?.itemType || "block";
+        selectedItemId.value = entry ? String(entry.itemId) : "";
+        removeSlotBtn.hidden = !entry;
+        slotDialogError.textContent = "";
+        itemSearch.value = "";
+        itemTypeFilter.value = "all";
+        renderSelectedItem();
+        renderItemCatalog();
+        slotDialog.showModal();
+      }
+
+      function applySlotChange() {
+        if (!selectedItem) {
+          slotDialogError.textContent = "Choose an item first.";
+          return;
+        }
+        const count = Number(slotItemCount.value);
+        if (!Number.isInteger(count) || count < 1 || count > 1_000_000_000) {
+          slotDialogError.textContent = "Count must be a whole number from 1 to 1,000,000,000.";
+          return;
+        }
+        const entries = inventoryEntries();
+        const oldEntry = entries[editingSlot];
+        const nextKey = `${selectedItem.itemType}:${selectedItem.itemId}`;
+        const nextCount = oldEntry?.key === nextKey ? count : (inventoryDraft[nextKey] || 0) + count;
+        if (nextCount > 1_000_000_000) {
+          slotDialogError.textContent = "An inventory item count cannot exceed 1,000,000,000.";
+          return;
+        }
+        if (oldEntry && oldEntry.key !== nextKey) delete inventoryDraft[oldEntry.key];
+        inventoryDraft[nextKey] = nextCount;
+        markDirty();
+        renderInventoryGrid();
+        slotDialog.close();
+      }
+
+      function renderProfile() {
+        const profile = currentProfile();
+        for (const entry of profiles) updateProfileOptionColor(entry);
+        profileFields.hidden = !profile;
+        if (!profile) {
+          profileTitle.textContent = "Select a profile";
+          profileMeta.textContent = "Profile details will appear here.";
+          saveBtn.disabled = true;
+          deleteSection.hidden = true;
+          guestPurgeSection.hidden = true;
+          return;
+        }
+
+        profileTitle.textContent = profile.username;
+        const lastLogin = profile.lastLoginAt
+          ? new Date(profile.lastLoginAt * 1000).toLocaleString()
+          : "not recorded";
+        profileMeta.textContent = `${profile.accountType} · ${profile.permissionLevel} · ${profile.online ? "online" : "offline"} · last login: ${lastLogin}${profile.isBanned ? " · banned" : ""}`;
+        const isCurrentActor = actorProfileType === profile.profileType && actorProfileId === profile.id;
+        const targetIsOwner = profile.permissionLevel === "Owner";
+        deleteSection.hidden = actorPermissionLevel !== "Owner";
+        guestPurgeSection.hidden = actorPermissionLevel !== "Owner";
+        deleteAccountBtn.disabled = !canDeleteProfile(profile);
+        deleteAccountBtn.textContent = profile.profileType === "user" ? "Delete account" : "Delete profile";
+        deleteHelp.textContent = isCurrentActor
+          ? "You cannot delete the account currently signed in."
+          : targetIsOwner
+            ? "Owner accounts are protected from deletion."
+            : "Enter the deletion PIN to permanently delete this profile. Active sessions will be disconnected.";
+        isBanned.checked = profile.isBanned;
+        const actorRank = rank[actorPermissionLevel] ?? 0;
+        const targetRank = rank[profile.permissionLevel] ?? 0;
+        const canManageTarget = actorPermissionLevel === "Owner"
+          || (actorPermissionLevel === "Admin" && targetRank < rank.Owner)
+          || (actorPermissionLevel === "Mod" && targetRank < rank.Mod);
+        canManageCurrentProfile = canEditProfileData && canManageTarget;
+        const canModerateTarget = canManageTarget && actorRank >= rank.Mod;
+        accountFields.hidden = !canEditProfileData;
+        inventorySection.hidden = !canEditProfileData;
+        isBanned.disabled = !canModerateTarget;
+        kickBtn.disabled = !canModerateTarget || !profile.online;
+        inventorySlots.disabled = !canManageCurrentProfile;
+        saveBtn.disabled = true;
+        for (const field of accountFields.querySelectorAll("input, select")) {
+          field.disabled = !canEditProfileData || !canManageTarget;
+        }
+        if (canEditProfileData) {
+          permissionLevel.replaceChildren();
+          for (const level of ["Player", "Mod", "Admin", "Owner"]) {
+            if ((rank[level] ?? 0) > actorRank) continue;
+            const option = document.createElement("option");
+            option.value = level;
+            option.textContent = level;
+            permissionLevel.append(option);
+          }
+          permissionLevel.value = profile.permissionLevel;
+          nameColor.value = /^#[0-9a-f]{6}$/i.test(profile.nameColor) ? profile.nameColor : "#ffffff";
+          gems.value = String(profile.gems);
+          inventorySlots.value = String(profile.inventorySlots);
+          inventoryDraft = {};
+          for (const item of profile.inventory || []) {
+            const key = `${item.itemType}:${item.itemId}`;
+            inventoryDraft[key] = (inventoryDraft[key] || 0) + Number(item.count || 0);
+          }
+        }
+        renderInventoryGrid();
+      }
+
+      function requestedPurgeDays() {
+        const days = Number(guestPurgeDays.value);
+        return Number.isInteger(days) && days >= 1 && days <= 36500 ? days : null;
+      }
+
+      async function refreshGuestPurgePreview() {
+        const days = requestedPurgeDays();
+        const requestId = ++purgePreviewRequest;
+        purgePreviewCount = null;
+        purgePreviewDays = null;
+        purgeGuestsBtn.disabled = true;
+        refreshGuestPurgeBtn.disabled = false;
+        if (days === null) {
+          guestPurgePreview.textContent = "Inactive days must be a whole number from 1 to 36,500.";
+          return;
+        }
+
+        guestPurgePreview.textContent = "Checking eligible guests…";
+        refreshGuestPurgeBtn.disabled = true;
+        try {
+          const result = await requestJson(
+            `/api/tools/users/guest-purge-preview?inactiveDays=${days}`,
+          );
+          if (requestId !== purgePreviewRequest) return;
+          const eligibleCount = Number(result.eligibleCount);
+          if (!Number.isSafeInteger(eligibleCount) || eligibleCount < 0) {
+            throw new Error("The server returned an invalid eligible guest count");
+          }
+          purgePreviewCount = eligibleCount;
+          purgePreviewDays = days;
+          guestPurgePreview.textContent = `${purgePreviewCount} offline regular guest${purgePreviewCount === 1 ? "" : "s"} eligible after ${days}+ days since server connection.`;
+          purgeGuestsBtn.disabled = purgePreviewCount <= 0;
+        } catch (error) {
+          if (requestId === purgePreviewRequest) {
+            guestPurgePreview.textContent = `Unable to preview inactive guests: ${error.message}`;
+          }
+        } finally {
+          if (requestId === purgePreviewRequest) refreshGuestPurgeBtn.disabled = false;
+        }
+      }
+
+      async function loadProfiles() {
+        status.textContent = "Loading profiles…";
+        const previousValue = profileSelect.value;
+        const data = await requestJson("/api/tools/users");
+        profiles = data.profiles || [];
+        actorPermissionLevel = data.actorPermissionLevel || "Player";
+        actorProfileType = data.actorProfileType || null;
+        actorProfileId = data.actorProfileId == null ? null : Number(data.actorProfileId);
+        canEditProfileData = Boolean(data.canEditProfileData);
+        profileSelect.replaceChildren();
+        for (const profile of profiles) {
+          const option = document.createElement("option");
+          option.value = `${profile.profileType}:${profile.id}`;
+          option.textContent = `${profile.username} · ${profile.accountType}${profile.online ? " · online" : ""}${profile.isBanned ? " · banned" : ""}`;
+          profileSelect.append(option);
+          updateProfileOptionColor(profile);
+        }
+        if (Array.from(profileSelect.options).some((option) => option.value === previousValue)) {
+          profileSelect.value = previousValue;
+        } else if (profileSelect.options.length) {
+          profileSelect.selectedIndex = 0;
+        }
+        renderProfile();
+        status.textContent = `${profiles.length} profiles · signed in as ${actorPermissionLevel}`;
+        if (actorPermissionLevel === "Owner") refreshGuestPurgePreview();
+      }
+
+      document.getElementById("reloadBtn").addEventListener("click", () => {
+        loadProfiles().catch((error) => { status.textContent = error.message; });
+      });
+      profileSelect.addEventListener("change", renderProfile);
+      for (const input of [permissionLevel, nameColor, gems, inventorySlots]) {
+        input.addEventListener("input", markDirty);
+        input.addEventListener("change", markDirty);
+      }
+      for (const eventName of ["input", "change"]) {
+        nameColor.addEventListener(eventName, () => {
+          const profile = currentProfile();
+          if (profile) updateProfileOptionColor(profile, nameColor.value);
+        });
+      }
+      inventorySlots.addEventListener("input", renderInventoryGrid);
+      inventorySlots.addEventListener("change", renderInventoryGrid);
+      isBanned.addEventListener("change", markDirty);
+      itemSearch.addEventListener("input", renderItemCatalog);
+      itemTypeFilter.addEventListener("change", renderItemCatalog);
+      document.getElementById("useManualItemBtn").addEventListener("click", () => {
+        if (!selectInventoryItem(selectedItemType.value, selectedItemId.value)) {
+          slotDialogError.textContent = "Enter a valid item type and non-negative whole-number ID.";
+        }
+        else slotDialogError.textContent = "";
+      });
+      document.getElementById("closeSlotDialogBtn").addEventListener("click", () => slotDialog.close());
+      document.getElementById("cancelSlotBtn").addEventListener("click", () => slotDialog.close());
+      applySlotBtn.addEventListener("click", applySlotChange);
+      removeSlotBtn.addEventListener("click", () => {
+        const entry = inventoryEntries()[editingSlot];
+        if (entry) {
+          delete inventoryDraft[entry.key];
+          markDirty();
+          renderInventoryGrid();
+        }
+        slotDialog.close();
+      });
+
+      saveBtn.addEventListener("click", async () => {
+        const profile = currentProfile();
+        if (!profile) return;
+        const payload = { isBanned: isBanned.checked };
+        if (canEditProfileData) {
+          const gemsValue = Number(gems.value);
+          const slotsValue = Number(inventorySlots.value);
+          if (!Number.isInteger(gemsValue) || gemsValue < 0 || gemsValue > 1_000_000_000) {
+            status.textContent = "Gems must be a whole number from 0 to 1,000,000,000.";
+            return;
+          }
+          if (!Number.isInteger(slotsValue) || slotsValue < 1 || slotsValue > 1000) {
+            status.textContent = "Inventory slots must be a whole number from 1 to 1,000.";
+            return;
+          }
+          const inventory = {};
+          for (const entry of inventoryEntries()) {
+            if (entry.count > 1_000_000_000) {
+              status.textContent = "An inventory item count cannot exceed 1,000,000,000.";
+              return;
+            }
+            inventory[entry.key] = entry.count;
+          }
+          payload.permissionLevel = permissionLevel.value;
+          payload.nameColor = nameColor.value;
+          payload.gems = gemsValue;
+          payload.inventorySlots = slotsValue;
+          payload.inventory = inventory;
+        }
+        saveBtn.disabled = true;
+        status.textContent = "Saving…";
+        try {
+          await requestJson(`/api/tools/users/${profile.profileType}/${profile.id}`, {
+            method: "PUT",
+            body: JSON.stringify(payload),
+          });
+          await loadProfiles();
+          status.textContent = "Profile saved.";
+        } catch (error) {
+          status.textContent = error.message;
+          saveBtn.disabled = false;
+        }
+      });
+
+      kickBtn.addEventListener("click", async () => {
+        const profile = currentProfile();
+        if (!profile || !profile.online) return;
+        kickBtn.disabled = true;
+        try {
+          await requestJson(`/api/tools/users/${profile.profileType}/${profile.id}/kick`, { method: "POST" });
+          await loadProfiles();
+          status.textContent = `${profile.username} was kicked.`;
+        } catch (error) {
+          status.textContent = error.message;
+          kickBtn.disabled = false;
+        }
+      });
+
+      deleteAccountBtn.addEventListener("click", () => {
+        const profile = currentProfile();
+        if (!canDeleteProfile(profile)) return;
+        deleteTargetName.textContent = `${profile.username} · ${profile.accountType}`;
+        deletePin.value = "";
+        deleteError.textContent = "";
+        deleteDialog.showModal();
+        deletePin.focus();
+      });
+      document.getElementById("closeDeleteDialogBtn").addEventListener("click", () => deleteDialog.close());
+      document.getElementById("cancelDeleteBtn").addEventListener("click", () => deleteDialog.close());
+      deleteDialog.addEventListener("close", () => {
+        deletePin.value = "";
+        deleteError.textContent = "";
+        confirmDeleteBtn.disabled = false;
+      });
+      deleteForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const profile = currentProfile();
+        if (!canDeleteProfile(profile)) return;
+        confirmDeleteBtn.disabled = true;
+        deleteError.textContent = "";
+        try {
+          await requestJson(`/api/tools/users/${profile.profileType}/${profile.id}`, {
+            method: "DELETE",
+            body: JSON.stringify({ pin: deletePin.value }),
+          });
+        } catch (error) {
+          deleteError.textContent = error.message;
+          confirmDeleteBtn.disabled = false;
+          deletePin.focus();
+          return;
+        }
+
+        deleteDialog.close();
+        try {
+          await loadProfiles();
+          status.textContent = `${profile.username} was deleted.`;
+        } catch (error) {
+          status.textContent = `${profile.username} was deleted, but profiles could not be reloaded: ${error.message}`;
+        }
+      });
+
+      guestPurgeDays.addEventListener("input", () => {
+        purgePreviewRequest += 1;
+        purgePreviewCount = null;
+        purgePreviewDays = null;
+        purgeGuestsBtn.disabled = true;
+        refreshGuestPurgeBtn.disabled = false;
+        guestPurgePreview.textContent = requestedPurgeDays() === null
+          ? "Inactive days must be a whole number from 1 to 36,500."
+          : "Refresh the preview to check this inactivity threshold.";
+      });
+      guestPurgeDays.addEventListener("change", refreshGuestPurgePreview);
+      refreshGuestPurgeBtn.addEventListener("click", refreshGuestPurgePreview);
+      purgeGuestsBtn.addEventListener("click", () => {
+        const days = requestedPurgeDays();
+        if (days === null || purgePreviewDays !== days || purgePreviewCount === null) {
+          refreshGuestPurgePreview();
+          return;
+        }
+        if (purgePreviewCount <= 0) return;
+        guestPurgeSummary.textContent = `Delete ${purgePreviewCount} offline regular guest${purgePreviewCount === 1 ? "" : "s"} not connected to the server for at least ${days} days?`;
+        guestPurgePin.value = "";
+        guestPurgeError.textContent = "";
+        guestPurgeDialog.showModal();
+        guestPurgePin.focus();
+      });
+      document.getElementById("closeGuestPurgeDialogBtn").addEventListener("click", () => guestPurgeDialog.close());
+      document.getElementById("cancelGuestPurgeBtn").addEventListener("click", () => guestPurgeDialog.close());
+      guestPurgeDialog.addEventListener("close", () => {
+        guestPurgePin.value = "";
+        guestPurgeError.textContent = "";
+        confirmGuestPurgeBtn.disabled = false;
+      });
+      guestPurgeForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const days = requestedPurgeDays();
+        if (actorPermissionLevel !== "Owner" || days === null || purgePreviewDays !== days || !purgePreviewCount) {
+          guestPurgeError.textContent = "Refresh the preview before purging.";
+          return;
+        }
+        confirmGuestPurgeBtn.disabled = true;
+        guestPurgeError.textContent = "";
+        let result;
+        try {
+          result = await requestJson("/api/tools/users/purge-guests", {
+            method: "POST",
+            body: JSON.stringify({
+              inactiveDays: days,
+              expectedCount: purgePreviewCount,
+              pin: guestPurgePin.value,
+            }),
+          });
+        } catch (error) {
+          guestPurgeError.textContent = error.message;
+          confirmGuestPurgeBtn.disabled = false;
+          guestPurgePin.focus();
+          return;
+        }
+
+        guestPurgeDialog.close();
+        try {
+          await loadProfiles();
+          status.textContent = `Purged ${result.deletedCount} inactive guest profile${result.deletedCount === 1 ? "" : "s"}.`;
+        } catch (error) {
+          status.textContent = `Purged ${result.deletedCount} inactive guest profile${result.deletedCount === 1 ? "" : "s"}, but profiles could not be reloaded: ${error.message}`;
+        }
+      });
+
+      loadProfiles().catch((error) => {
+        status.textContent = error.message;
+        profileTitle.textContent = "Unable to load profiles";
+      });
+      loadItemDefinitions().catch((error) => {
+        console.error("Could not load User Editor item definitions", error);
+        status.textContent = `Could not load item definitions: ${error.message}`;
+      });
+    </script>
+  </body>
+</html>

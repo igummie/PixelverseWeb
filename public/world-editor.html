@@ -1,0 +1,1411 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pixelverse World Editor</title>
+    <link rel="stylesheet" href="/styles/world-editor.css" />
+  </head>
+  <body>
+    <nav class="editorSwitcher" aria-label="Editor Switcher">
+      <a class="switchBtn" href="/texture47-editor.html">Texture47</a>
+      <a class="switchBtn" href="/atlas-editor.html">Block</a>
+      <a class="switchBtn" href="/seed-editor.html">Seed</a>
+      <a class="switchBtn" href="/splice-editor.html">Splice</a>
+      <a class="switchBtn" href="/weather-editor.html">Weather</a>
+      <a class="switchBtn" href="/event-editor.html">Event</a>
+      <a class="switchBtn" href="/news-editor.html">News</a>
+      <a class="switchBtn" href="/item-manager.html">Items</a>
+      <a class="switchBtn active" href="/world-editor.html">World</a>
+      <a class="switchBtn" href="/user-editor.html">Users</a>
+    </nav>
+
+    <main class="editor">
+      <header class="toolbar panel">
+        <div class="brand">
+          <h1>World Editor</h1>
+          <span>Edit tiles and entities, then save explicitly.</span>
+        </div>
+        <label class="field">World
+          <select id="worldSelect" aria-label="Select world"></select>
+        </label>
+        <button id="reloadBtn" class="secondary" type="button">Reload</button>
+        <label class="field">Width
+          <input id="widthInput" type="number" min="1" max="512" value="120" />
+        </label>
+        <label class="field">Height
+          <input id="heightInput" type="number" min="1" max="512" value="70" />
+        </label>
+        <button id="resizeBtn" class="secondary" type="button">Resize</button>
+        <button id="saveBtn" type="button" disabled>Save world</button>
+        <span id="status" role="status">Loading worlds…</span>
+      </header>
+
+      <section class="workspace">
+        <aside class="sidebar panel">
+          <section class="section">
+            <h2>Brush</h2>
+            <div class="toolRow">
+              <label class="field">Edit layer
+                <select id="layerSelect">
+                  <option value="foreground">Foreground blocks</option>
+                  <option value="background">Wallpaper / background</option>
+                </select>
+              </label>
+              <label class="field">Brush size
+                <input id="brushSize" type="number" min="1" max="32" step="1" value="1" />
+              </label>
+              <button id="eraseBtn" class="secondary" type="button" title="Paint empty tiles">Erase</button>
+            </div>
+            <p class="hint">Click or drag to paint; brush size applies to paint and erase. Paint bucket fills connected matching tiles. Hold Space and drag to pan; use the wheel to zoom.</p>
+            <div class="toggleList">
+              <label><input id="showForeground" type="checkbox" checked /> Show foreground</label>
+              <label><input id="showBackground" type="checkbox" checked /> Show wallpaper</label>
+              <label><input id="showGrid" type="checkbox" checked /> Show tile grid</label>
+            </div>
+          </section>
+
+          <section class="section">
+            <h2>Entity visibility</h2>
+            <div class="toggleList">
+              <label><input id="showTrees" type="checkbox" checked /> Planted trees <span id="treeCount"></span></label>
+              <label><input id="showItems" type="checkbox" checked /> Dropped items <span id="itemCount"></span></label>
+              <label><input id="showGems" type="checkbox" checked /> Gem drops <span id="gemCount"></span></label>
+            </div>
+          </section>
+
+          <section class="section entityTools">
+            <h2>Entity tools</h2>
+            <label class="field">Canvas tool
+              <select id="entityTool">
+                <option value="paint">Paint tiles</option>
+                <option value="bucket">Paint bucket</option>
+                <option value="moveDoor">Move world door</option>
+                <option value="eraseTree">Erase a tree</option>
+                <option value="eraseItem">Erase a dropped item</option>
+                <option value="eraseGem">Erase a gem</option>
+                <option value="addTree">Add a tree</option>
+                <option value="addItem">Add a dropped item</option>
+                <option value="addGem">Add gems</option>
+              </select>
+            </label>
+            <label id="treeOptions" class="field entityOptions" hidden>Tree seed
+              <select id="treeSeedSelect"></select>
+            </label>
+            <div id="itemOptions" class="entityOptions" hidden>
+              <label class="field">Item type
+                <select id="itemTypeSelect">
+                  <option value="seed">Seed</option>
+                  <option value="block">Block</option>
+                  <option value="furniture">Furniture</option>
+                  <option value="clothes">Clothes</option>
+                </select>
+              </label>
+              <label class="field">Item ID
+                <input id="itemIdInput" type="number" min="0" max="1000000" step="1" value="12" list="itemIdSuggestions" />
+                <datalist id="itemIdSuggestions"></datalist>
+              </label>
+            </div>
+            <div id="gemOptions" class="entityOptions" hidden>
+              <label class="field">Minimum gem amount
+                <input id="gemMinInput" type="number" min="1" max="10000" step="1" value="1" />
+              </label>
+              <label class="field">Maximum gem amount
+                <input id="gemMaxInput" type="number" min="1" max="10000" step="1" value="100" />
+              </label>
+            </div>
+            <p class="hint">Click or drag to add or erase entities, or move the single world door. All edits stay unsaved until you choose Save world.</p>
+          </section>
+
+          <section class="section">
+            <div class="sectionTitle">
+              <h2>Block type visibility</h2>
+              <button id="showAllTypesBtn" class="textButton" type="button">Show all</button>
+            </div>
+            <p class="hint">These toggles only affect the canvas view, not the saved world.</p>
+            <div id="typeToggles" class="toggleList"></div>
+          </section>
+
+          <section class="section paletteSection">
+            <div class="sectionTitle">
+              <h2>Block palette</h2>
+              <span id="blockCount" class="hint"></span>
+            </div>
+            <input id="searchInput" type="search" placeholder="Search name or ID…" aria-label="Search blocks" />
+            <div id="palette" class="palette" role="listbox" aria-label="Block palette"></div>
+          </section>
+        </aside>
+
+        <section class="canvasPanel panel">
+          <div class="canvasHeader">
+            <span id="selectionInfo">Select a block, then paint the world.</span>
+            <span id="worldSize"></span>
+          </div>
+          <div id="canvasViewport" class="canvasViewport">
+            <canvas id="worldCanvas" aria-label="World editing canvas"></canvas>
+            <div id="emptyMessage" class="emptyMessage" hidden>Select a saved world to begin editing.</div>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <script type="module">
+      const $ = (id) => document.getElementById(id);
+      const canvas = $("worldCanvas");
+      const ctx = canvas.getContext("2d");
+      const viewport = $("canvasViewport");
+      const state = {
+        worlds: [],
+        world: null,
+        blocks: [],
+        blockById: new Map(),
+        images: new Map(),
+        texture47: new Map(),
+        seedById: new Map(),
+        spriteCache: new Map(),
+        trees: [],
+        itemDrops: [],
+        gemDrops: [],
+        entityBaseline: null,
+        loadedAtMs: 0,
+        serverTimeMs: 0,
+        entityBusy: false,
+        pendingChangeCount: 0,
+        strokeVisited: new Set(),
+        selectedId: 0,
+        dirty: false,
+        zoom: 1,
+        offsetX: 0,
+        offsetY: 0,
+        pointerDown: false,
+        panning: false,
+        lastX: 0,
+        lastY: 0,
+        spaceDown: false,
+      };
+      const TILE = 32;
+      const status = $("status");
+
+      function setStatus(message, kind = "") {
+        status.textContent = message;
+        status.dataset.kind = kind;
+      }
+
+      async function request(url, options = {}) {
+        const response = await fetch(url, {
+          ...options,
+          headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(payload.detail || `Request failed (${response.status})`);
+        }
+        return payload;
+      }
+
+      function markDirty() {
+        state.dirty = true;
+        $("saveBtn").disabled = false;
+        setStatus("Unsaved changes", "dirty");
+      }
+
+      function canStageEntityChanges(count = 1) {
+        if (state.pendingChangeCount + count <= 10_000) return true;
+        setStatus("Save or undo some entity edits before adding more (10,000 pending edits maximum).", "error");
+        return false;
+      }
+
+      function currentEntities() {
+        return {
+          trees: state.trees.map((tree) => ({ ...tree })),
+          itemDrops: state.itemDrops.map((drop) => ({ ...drop })),
+          gemDrops: state.gemDrops.map((drop) => ({ ...drop })),
+        };
+      }
+
+      function entityChangesForSave() {
+        const changes = [];
+        const baseline = state.entityBaseline || { trees: [], itemDrops: [], gemDrops: [] };
+        for (const [entityType, original, current] of [
+          ["tree", baseline.trees, state.trees],
+          ["item", baseline.itemDrops, state.itemDrops],
+          ["gem", baseline.gemDrops, state.gemDrops],
+        ]) {
+          const currentIds = new Set(current.map((entity) => String(entity.id)));
+          for (const entity of original) {
+            if (!currentIds.has(String(entity.id))) {
+              changes.push({ action: "erase", entityType, id: String(entity.id) });
+            }
+          }
+          for (const entity of current) {
+            if (!String(entity.id).startsWith("draft:")) continue;
+            if (entityType === "tree") {
+              changes.push({
+                action: "add",
+                entityType,
+                x: entity.x,
+                y: entity.y,
+                itemId: entity.seedId,
+              });
+            } else if (entityType === "item") {
+              changes.push({
+                action: "add",
+                entityType,
+                x: entity.x,
+                y: entity.y,
+                itemId: entity.itemId,
+                itemType: entity.itemType,
+              });
+            } else {
+              changes.push({
+                action: "add",
+                entityType,
+                x: entity.x,
+                y: entity.y,
+                value: entity.value,
+              });
+            }
+          }
+        }
+        return changes;
+      }
+
+      function blockId(block) {
+        const value = Number(block?.ITEM_ID ?? block?.ID);
+        return Number.isInteger(value) && value >= 0 ? value : null;
+      }
+
+      function runtimeBlockId(role) {
+        const name = (block) => String(block?.NAME || "").trim().toUpperCase();
+        let block;
+        if (role === "door") {
+          block = state.blocks.find((entry) => entry.IS_WORLD_DOOR || entry.IS_DOOR)
+            || state.blocks.find((entry) => ["WORLD_DOOR", "DOOR"].includes(name(entry)));
+        } else if (role === "bedrock") {
+          block = state.blocks.find((entry) => name(entry) === "BEDROCK");
+        } else {
+          block = state.blocks.find((entry) => blockId(entry) === 0)
+            || state.blocks.find((entry) => name(entry) === "AIR");
+        }
+        return blockId(block);
+      }
+
+      function imageForAtlas(atlasId) {
+        return state.images.get(String(atlasId ?? "").toLowerCase());
+      }
+
+      function createLayerSprite(layer) {
+        const rect = layer?.ATLAS_TEXTURE;
+        const image = imageForAtlas(layer?.ATLAS_ID);
+        if (!image?.complete || !image.naturalWidth || !rect || Number(rect.w) <= 0 || Number(rect.h) <= 0) return null;
+        const key = JSON.stringify([layer.ATLAS_ID, rect, layer.TINT, layer.TINT_ALPHA, layer.OPACITY]);
+        if (state.spriteCache.has(key)) return state.spriteCache.get(key);
+        const sprite = document.createElement("canvas");
+        sprite.width = Math.max(1, Math.floor(Number(rect.w)));
+        sprite.height = Math.max(1, Math.floor(Number(rect.h)));
+        const spriteCtx = sprite.getContext("2d");
+        spriteCtx.imageSmoothingEnabled = false;
+        spriteCtx.drawImage(image, Number(rect.x) || 0, Number(rect.y) || 0, sprite.width, sprite.height, 0, 0, sprite.width, sprite.height);
+        if (/^#[0-9a-f]{6}$/i.test(String(layer.TINT || ""))) {
+          spriteCtx.globalCompositeOperation = "source-atop";
+          spriteCtx.globalAlpha = Math.max(0, Math.min(1, Number(layer.TINT_ALPHA ?? 0.35)));
+          spriteCtx.fillStyle = layer.TINT;
+          spriteCtx.fillRect(0, 0, sprite.width, sprite.height);
+          spriteCtx.globalAlpha = 1;
+          spriteCtx.globalCompositeOperation = "source-over";
+        }
+        const opacity = Number(layer.OPACITY);
+        if (Number.isFinite(opacity) && opacity < 1) {
+          spriteCtx.globalCompositeOperation = "destination-in";
+          spriteCtx.globalAlpha = Math.max(0, Math.min(1, opacity));
+          spriteCtx.fillRect(0, 0, sprite.width, sprite.height);
+          spriteCtx.globalAlpha = 1;
+          spriteCtx.globalCompositeOperation = "source-over";
+        }
+        state.spriteCache.set(key, sprite);
+        return sprite;
+      }
+
+      function getItemSprite(itemId, itemType) {
+        const normalizedId = Number(itemId);
+        if (!Number.isInteger(normalizedId) || normalizedId < 0) return null;
+        const type = String(itemType || "seed").toLowerCase();
+        const cacheKey = `${type}:${normalizedId}`;
+        if (state.spriteCache.has(cacheKey)) return state.spriteCache.get(cacheKey);
+        const getSeedSprite = () => {
+          let sprite = null;
+          const seed = state.seedById.get(normalizedId);
+          const layers = Array.isArray(seed?.SEED_LAYERS) && seed.SEED_LAYERS.length
+            ? seed.SEED_LAYERS
+            : [{ ATLAS_ID: seed?.SEED_ATLAS_ID, ATLAS_TEXTURE: seed?.SEED_ATLAS_TEXTURE, TINT: seed?.SEED_TINT }];
+          const parts = layers.map(createLayerSprite).filter(Boolean);
+          if (parts.length) {
+            const width = Math.max(...parts.map((part) => part.width));
+            const height = Math.max(...parts.map((part) => part.height));
+            sprite = document.createElement("canvas");
+            sprite.width = width;
+            sprite.height = height;
+            const spriteCtx = sprite.getContext("2d");
+            spriteCtx.imageSmoothingEnabled = false;
+            for (const part of parts) spriteCtx.drawImage(part, 0, 0, width, height);
+          }
+          return sprite;
+        };
+        const getBlockSprite = () => {
+          const block = state.blockById.get(normalizedId);
+          const t47Id = texture47Id(block);
+          const t47 = state.texture47.get(t47Id);
+          if (t47?.image) {
+            const variants = t47.maskVariants.get(0) || t47.maskVariants.get(255) || [t47.fallbackIndex];
+            const variant = variants[0] ?? t47.fallbackIndex;
+            const sprite = document.createElement("canvas");
+            sprite.width = t47.tileWidth;
+            sprite.height = t47.tileHeight;
+            sprite.getContext("2d").drawImage(
+              t47.image,
+              (variant % t47.columns) * t47.tileWidth,
+              Math.floor(variant / t47.columns) * t47.tileHeight,
+              t47.tileWidth,
+              t47.tileHeight,
+              0,
+              0,
+              sprite.width,
+              sprite.height,
+            );
+            return sprite;
+          }
+          return createLayerSprite({
+            ...block,
+            ATLAS_TEXTURE: block?.ATLAS_TEXTURE || block?.ATLAS_TEXTURE_VARIANTS?.[0],
+          });
+        };
+        const sprite = type === "block"
+          ? getBlockSprite() || getSeedSprite()
+          : type === "seed"
+            ? getSeedSprite() || getBlockSprite()
+            : getSeedSprite() || getBlockSprite();
+        if (sprite) state.spriteCache.set(cacheKey, sprite);
+        return sprite;
+      }
+
+      function texture47Id(block) {
+        const explicit = String(block?.TEXTURE47_ID || "").trim().toLowerCase();
+        if (explicit) return explicit;
+        if (block?.ATLAS_TEXTURE && typeof block.ATLAS_TEXTURE === "object") return "";
+        return String(block?.ATLAS_ID || "").trim().toLowerCase();
+      }
+
+      function loadAtlasImages(atlases) {
+        for (const atlas of atlases) {
+          const key = String(atlas?.ATLAS_ID ?? "").toLowerCase();
+          if (!key || !atlas?.SRC || state.images.has(key)) continue;
+          const image = new Image();
+          image.src = atlas.SRC;
+          image.onerror = () => console.warn(`World editor could not load atlas ${atlas.SRC}`);
+          state.images.set(key, image);
+          image.onload = () => {
+            draw();
+            renderPalette();
+          };
+        }
+        for (const id of new Set(state.blocks.map(texture47Id).filter(Boolean))) {
+          if (state.texture47.has(id)) continue;
+          loadTexture47(id);
+        }
+      }
+
+      async function loadTexture47(id) {
+        try {
+          const image = new Image();
+          image.src = `/assets/texture47/${encodeURIComponent(id)}.png`;
+          await image.decode();
+          let response = await fetch(`/assets/texture47/configs/${encodeURIComponent(id)}.json`);
+          if (!response.ok) response = await fetch(`/assets/texture47/${encodeURIComponent(id)}.json`);
+          const config = response.ok ? await response.json() : {};
+          const columns = Math.max(1, Math.floor(Number(config.columns) || 8));
+          const rows = Math.max(1, Math.floor(Number(config.rows) || 6));
+          const maskVariants = new Map();
+          if (config.maskVariants && typeof config.maskVariants === "object") {
+            for (const [mask, variants] of Object.entries(config.maskVariants)) {
+              const normalized = Array.isArray(variants) ? variants.map(Number).filter((value) => Number.isInteger(value) && value >= 0) : [];
+              if (normalized.length) maskVariants.set(Number(mask), normalized);
+            }
+          }
+          if (!maskVariants.size && Array.isArray(config.maskOrder)) {
+            config.maskOrder.forEach((mask, index) => {
+              const normalizedMask = Number(mask);
+              if (Number.isInteger(normalizedMask) && normalizedMask >= 0) maskVariants.set(normalizedMask, [index]);
+            });
+          }
+          state.texture47.set(id, {
+            image,
+            columns,
+            tileWidth: Math.floor(image.naturalWidth / columns),
+            tileHeight: Math.floor(image.naturalHeight / rows),
+            maskVariants,
+            fallbackIndex: maskVariants.get(255)?.[0] ?? 0,
+          });
+          draw();
+          renderPalette();
+        } catch (error) {
+          console.warn(`World editor could not load Texture47 atlas ${id}:`, error);
+        }
+      }
+
+      function textureMask(id, tileX, tileY, layer) {
+        const tiles = state.world[layer];
+        const sameGroup = (x, y) => {
+          if (x < 0 || y < 0 || x >= state.world.width || y >= state.world.height) return false;
+          const neighbor = state.blockById.get(tiles[y * state.world.width + x]);
+          return texture47Id(neighbor) === id;
+        };
+        const north = sameGroup(tileX, tileY - 1);
+        const east = sameGroup(tileX + 1, tileY);
+        const south = sameGroup(tileX, tileY + 1);
+        const west = sameGroup(tileX - 1, tileY);
+        let mask = 0;
+        if (north) mask |= 2;
+        if (east) mask |= 16;
+        if (south) mask |= 64;
+        if (west) mask |= 8;
+        if (north && east && sameGroup(tileX + 1, tileY - 1)) mask |= 1;
+        if (south && east && sameGroup(tileX + 1, tileY + 1)) mask |= 32;
+        if (south && west && sameGroup(tileX - 1, tileY + 1)) mask |= 128;
+        if (north && west && sameGroup(tileX - 1, tileY - 1)) mask |= 4;
+        return mask;
+      }
+
+      function tileVisible(id) {
+        const block = state.blockById.get(id);
+        const type = String(block?.BLOCK_TYPE || "OTHER").toUpperCase();
+        const toggle = document.querySelector(`[data-block-type="${CSS.escape(type)}"]`);
+        return !toggle || toggle.checked;
+      }
+
+      function drawTile(id, x, y, size, tileX, tileY, layer) {
+        if (!id || !tileVisible(id)) return;
+        const block = state.blockById.get(id);
+        const t47Id = texture47Id(block);
+        const t47 = t47Id ? state.texture47.get(t47Id) : null;
+        if (t47?.image && t47.tileWidth > 0 && t47.tileHeight > 0) {
+          const mask = textureMask(t47Id, tileX, tileY, layer);
+          const variants = t47.maskVariants.get(mask) || t47.maskVariants.get(255) || [t47.fallbackIndex];
+          const hash = Math.abs((tileX * 73856093) ^ (tileY * 19349663));
+          const variant = variants[hash % variants.length];
+          ctx.drawImage(
+            t47.image,
+            (variant % t47.columns) * t47.tileWidth,
+            Math.floor(variant / t47.columns) * t47.tileHeight,
+            t47.tileWidth,
+            t47.tileHeight,
+            x,
+            y,
+            size,
+            size,
+          );
+          return;
+        }
+        const rect = block?.ATLAS_TEXTURE || block?.ATLAS_TEXTURE_VARIANTS?.[0];
+        const image = imageForAtlas(block?.ATLAS_ID);
+        if (image?.complete && image.naturalWidth && rect && Number(rect.w) > 0 && Number(rect.h) > 0) {
+          ctx.drawImage(image, Number(rect.x) || 0, Number(rect.y) || 0, Number(rect.w), Number(rect.h), x, y, size, size);
+        } else {
+          const hue = (id * 47) % 360;
+          ctx.fillStyle = `hsl(${hue} 40% 42%)`;
+          ctx.fillRect(x, y, size, size);
+          ctx.fillStyle = "#fff";
+          ctx.font = `${Math.max(8, size * 0.32)}px system-ui`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(String(id), x + size / 2, y + size / 2);
+        }
+      }
+
+      function draw() {
+        const bounds = viewport.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        const width = Math.max(1, bounds.width);
+        const height = Math.max(1, bounds.height);
+        if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+          canvas.width = Math.round(width * dpr);
+          canvas.height = Math.round(height * dpr);
+          canvas.style.width = `${width}px`;
+          canvas.style.height = `${height}px`;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = "#101722";
+        ctx.fillRect(0, 0, width, height);
+        if (!state.world) return;
+
+        const cell = TILE * state.zoom;
+        const startX = Math.max(0, Math.floor(-state.offsetX / cell));
+        const startY = Math.max(0, Math.floor(-state.offsetY / cell));
+        const endX = Math.min(state.world.width, Math.ceil((width - state.offsetX) / cell));
+        const endY = Math.min(state.world.height, Math.ceil((height - state.offsetY) / cell));
+        for (let y = startY; y < endY; y += 1) {
+          for (let x = startX; x < endX; x += 1) {
+            const index = y * state.world.width + x;
+            const screenX = state.offsetX + x * cell;
+            const screenY = state.offsetY + y * cell;
+            ctx.fillStyle = (x + y) % 2 ? "#253244" : "#1d2938";
+            ctx.fillRect(screenX, screenY, cell, cell);
+            if ($("showBackground").checked) drawTile(state.world.background[index], screenX, screenY, cell, x, y, "background");
+            if ($("showForeground").checked) drawTile(state.world.foreground[index], screenX, screenY, cell, x, y, "foreground");
+          }
+        }
+        if ($("showGrid").checked && cell >= 6) {
+          ctx.strokeStyle = `rgba(170, 190, 215, ${cell < 12 ? 0.22 : 0.15})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let x = startX; x <= endX; x += 1) {
+            const screenX = Math.round(state.offsetX + x * cell) + 0.5;
+            ctx.moveTo(screenX, state.offsetY + startY * cell);
+            ctx.lineTo(screenX, state.offsetY + endY * cell);
+          }
+          for (let y = startY; y <= endY; y += 1) {
+            const screenY = Math.round(state.offsetY + y * cell) + 0.5;
+            ctx.moveTo(state.offsetX + startX * cell, screenY);
+            ctx.lineTo(state.offsetX + endX * cell, screenY);
+          }
+          ctx.stroke();
+        }
+        if ($("showTrees").checked) drawTrees(cell, startX, startY, endX, endY);
+        if ($("showItems").checked) drawItemDrops(cell, startX, startY, endX, endY);
+        if ($("showGems").checked) drawGemDrops(cell, startX, startY, endX, endY);
+        drawDoor(cell);
+      }
+
+      function drawDoor(cell) {
+        const door = state.world?.door;
+        if (!door) return;
+        const x = state.offsetX + Number(door.x) * cell;
+        const y = state.offsetY + Number(door.y) * cell;
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = Math.max(2, cell * 0.06);
+        ctx.strokeRect(x + 1, y + 1, cell - 2, cell - 2);
+        ctx.fillStyle = "#fef3c7";
+        ctx.font = `bold ${Math.max(7, Math.min(12, cell * 0.28))}px system-ui`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("DOOR", x + cell / 2, y + cell / 2);
+      }
+
+      function drawTrees(cell, startX, startY, endX, endY) {
+        for (const tree of state.trees) {
+          if (tree.x < startX - 2 || tree.x > endX || tree.y < startY - 4 || tree.y > endY) continue;
+          const seed = state.seedById.get(Number(tree.seedId));
+          const treeData = seed?.TREE;
+          if (!treeData) continue;
+          const growtimeMs = Math.max(1000, Number(seed.GROWTIME) * 1000 || 1000);
+          const now = state.serverTimeMs + Date.now() - state.loadedAtMs;
+          const progress = Math.max(0, Math.min(1, (now - Number(tree.plantedAtMs || 0)) / growtimeMs));
+          const size = cell * (0.35 + 0.65 * progress);
+          const centerX = state.offsetX + (tree.x + 0.5) * cell;
+          const bottomY = state.offsetY + (tree.y + 1) * cell;
+          const x = centerX - size / 2;
+          const y = bottomY - size;
+          for (const part of [treeData.STALK, treeData.LEAVES]) {
+            const sprite = createLayerSprite(part);
+            if (sprite) ctx.drawImage(sprite, x, y, size, size);
+          }
+          if (progress >= 1 && Array.isArray(tree.readyDrops)) {
+            const fruitSize = size * 0.22;
+            const positions = [[0.3, 0.32], [0.7, 0.26], [0.24, 0.64], [0.74, 0.58]];
+            tree.readyDrops.slice(0, 4).forEach((drop, index) => {
+              const fruit = getItemSprite(drop.itemId, drop.itemType);
+              if (!fruit) return;
+              const [fx, fy] = positions[index];
+              ctx.drawImage(fruit, x + size * fx - fruitSize / 2, y + size * fy - fruitSize / 2, fruitSize, fruitSize);
+            });
+          }
+        }
+      }
+
+      function drawItemDrops(cell, startX, startY, endX, endY) {
+        for (const drop of state.itemDrops) {
+          if (drop.x < startX - 1 || drop.x > endX + 1 || drop.y < startY - 1 || drop.y > endY + 1) continue;
+          const sprite = getItemSprite(drop.itemId, drop.itemType);
+          const size = Math.max(8, cell * 0.38);
+          const x = state.offsetX + drop.x * cell - size / 2;
+          const y = state.offsetY + drop.y * cell - size / 2;
+          if (sprite) {
+            ctx.drawImage(sprite, x, y, size, size);
+          } else {
+            ctx.fillStyle = "#f472b6";
+            ctx.fillRect(x, y, size, size);
+            ctx.fillStyle = "#fff";
+            ctx.font = `${Math.max(7, size * 0.45)}px system-ui`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(String(drop.itemId), x + size / 2, y + size / 2);
+          }
+        }
+      }
+
+      function drawGemDrops(cell, startX, startY, endX, endY) {
+        const image = imageForAtlas("gems");
+        for (const drop of state.gemDrops) {
+          if (drop.x < startX - 1 || drop.x > endX + 1 || drop.y < startY - 1 || drop.y > endY + 1) continue;
+          const value = Number(drop.value) || 1;
+          const frame = value >= 100 ? 4 : value >= 50 ? 3 : value >= 10 ? 2 : value >= 5 ? 1 : 0;
+          const size = Math.max(8, cell * 0.42);
+          const x = state.offsetX + drop.x * cell - size / 2;
+          const y = state.offsetY + drop.y * cell - size / 2;
+          if (image?.complete && image.naturalWidth >= (frame + 1) * 64) {
+            ctx.drawImage(image, frame * 64, 0, 64, 64, x, y, size, size);
+          } else {
+            ctx.fillStyle = "#facc15";
+            ctx.beginPath();
+            ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      function drawPaletteIcon(canvasEl, block) {
+        const iconCtx = canvasEl.getContext("2d");
+        iconCtx.fillStyle = "#172232";
+        iconCtx.fillRect(0, 0, canvasEl.width, canvasEl.height);
+        const rect = block?.ATLAS_TEXTURE || block?.ATLAS_TEXTURE_VARIANTS?.[0];
+        const image = imageForAtlas(block?.ATLAS_ID);
+        const t47 = state.texture47.get(texture47Id(block));
+        if (t47?.image && t47.tileWidth > 0 && t47.tileHeight > 0) {
+          const variants = t47.maskVariants.get(0) || t47.maskVariants.get(255) || [t47.fallbackIndex];
+          const tile = variants[0] ?? t47.fallbackIndex;
+          iconCtx.drawImage(
+            t47.image,
+            (tile % t47.columns) * t47.tileWidth,
+            Math.floor(tile / t47.columns) * t47.tileHeight,
+            t47.tileWidth,
+            t47.tileHeight,
+            0,
+            0,
+            canvasEl.width,
+            canvasEl.height,
+          );
+        } else if (image?.complete && rect && Number(rect.w) > 0 && Number(rect.h) > 0) {
+          iconCtx.drawImage(image, Number(rect.x) || 0, Number(rect.y) || 0, Number(rect.w), Number(rect.h), 0, 0, canvasEl.width, canvasEl.height);
+        } else {
+          iconCtx.fillStyle = `hsl(${(blockId(block) * 47) % 360} 40% 42%)`;
+          iconCtx.fillRect(4, 4, canvasEl.width - 8, canvasEl.height - 8);
+        }
+      }
+
+      function renderPalette() {
+        const query = $("searchInput").value.trim().toLowerCase();
+        const palette = $("palette");
+        palette.replaceChildren();
+        const matching = state.blocks.filter((block) => {
+          const id = blockId(block);
+          return id !== null && `${id} ${block.NAME || ""} ${block.BLOCK_TYPE || ""}`.toLowerCase().includes(query);
+        });
+        $("blockCount").textContent = `${matching.length} blocks`;
+        for (const block of matching) {
+          const id = blockId(block);
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = `paletteItem${id === state.selectedId ? " selected" : ""}`;
+          button.setAttribute("role", "option");
+          button.setAttribute("aria-selected", String(id === state.selectedId));
+          button.title = `ID ${id} · ${block.BLOCK_TYPE || "Other"}`;
+          const icon = document.createElement("canvas");
+          icon.width = 36;
+          icon.height = 36;
+          drawPaletteIcon(icon, block);
+          const details = document.createElement("span");
+          const name = document.createElement("strong");
+          name.textContent = block.NAME || `Block ${id}`;
+          const meta = document.createElement("small");
+          meta.textContent = `#${id} · ${block.BLOCK_TYPE || "Other"}`;
+          details.append(name, meta);
+          button.append(icon, details);
+          button.addEventListener("click", () => {
+            state.selectedId = id;
+            $("selectionInfo").textContent = `Selected: ${block.NAME || `Block ${id}`} (#${id})`;
+            $("eraseBtn").classList.remove("active");
+            renderPalette();
+          });
+          palette.append(button);
+        }
+      }
+
+      function renderTypeToggles() {
+        const types = [...new Set(state.blocks.map((block) => String(block.BLOCK_TYPE || "OTHER").toUpperCase()))].sort();
+        const container = $("typeToggles");
+        container.replaceChildren();
+        for (const type of types) {
+          const label = document.createElement("label");
+          const input = document.createElement("input");
+          input.type = "checkbox";
+          input.checked = true;
+          input.dataset.blockType = type;
+          input.addEventListener("change", draw);
+          label.append(input, document.createTextNode(` ${type}`));
+          container.append(label);
+        }
+      }
+
+      function fitWorld() {
+        if (!state.world) return;
+        const bounds = viewport.getBoundingClientRect();
+        const worldPxW = state.world.width * TILE;
+        const worldPxH = state.world.height * TILE;
+        state.zoom = Math.max(0.08, Math.min(1.5, Math.min((bounds.width - 48) / worldPxW, (bounds.height - 48) / worldPxH)));
+        state.offsetX = (bounds.width - worldPxW * state.zoom) / 2;
+        state.offsetY = (bounds.height - worldPxH * state.zoom) / 2;
+        draw();
+      }
+
+      async function loadWorld(name) {
+        if (!name) {
+          state.world = null;
+          state.trees = [];
+          state.itemDrops = [];
+          state.gemDrops = [];
+          state.entityBaseline = { trees: [], itemDrops: [], gemDrops: [] };
+          state.pendingChangeCount = 0;
+          state.dirty = false;
+          $("emptyMessage").hidden = false;
+          $("saveBtn").disabled = true;
+          refreshEntityCounts();
+          setStatus("Select a saved world to begin editing.");
+          draw();
+          return;
+        }
+        setStatus(`Loading ${name}…`);
+        const payload = await request(`/api/tools/worlds/editor-data?name=${encodeURIComponent(name)}`);
+        state.world = payload.world;
+        state.blocks = payload.blocks.filter((block) => blockId(block) !== null).sort((a, b) => blockId(a) - blockId(b));
+        state.blockById = new Map(state.blocks.map((block) => [blockId(block), block]));
+        state.seedById = new Map((payload.seeds || []).map((seed) => [Number(seed.ITEM_ID ?? seed.SEED_ID), seed]));
+        state.trees = payload.plantedTrees || [];
+        state.itemDrops = payload.itemDrops || [];
+        state.gemDrops = payload.gemDrops || [];
+        state.entityBaseline = currentEntities();
+        state.pendingChangeCount = 0;
+        state.serverTimeMs = Number(payload.serverTimeMs) || Date.now();
+        state.loadedAtMs = Date.now();
+        loadAtlasImages(payload.atlases || []);
+        renderTreeSeedOptions();
+        renderItemIdSuggestions();
+        $("treeCount").textContent = `(${state.trees.length})`;
+        $("itemCount").textContent = `(${state.itemDrops.length})`;
+        $("gemCount").textContent = `(${state.gemDrops.length})`;
+        state.dirty = false;
+        $("saveBtn").disabled = true;
+        $("widthInput").value = state.world.width;
+        $("heightInput").value = state.world.height;
+        $("worldSize").textContent = `${state.world.width} × ${state.world.height}`;
+        $("emptyMessage").hidden = true;
+        renderTypeToggles();
+        renderPalette();
+        fitWorld();
+        setStatus(`Loaded ${name}`, "success");
+      }
+
+      function paintAt(event) {
+        if (!state.world || state.panning || state.entityBusy || $("entityTool").value !== "paint") return;
+        const rect = canvas.getBoundingClientRect();
+        const cell = TILE * state.zoom;
+        const x = Math.floor((event.clientX - rect.left - state.offsetX) / cell);
+        const y = Math.floor((event.clientY - rect.top - state.offsetY) / cell);
+        if (x < 0 || y < 0 || x >= state.world.width || y >= state.world.height) return;
+        const layer = $("layerSelect").value;
+        const size = Number($("brushSize").value);
+        if (!Number.isInteger(size) || size < 1 || size > 32) {
+          setStatus("Brush size must be from 1 to 32.", "error");
+          return;
+        }
+        const value = $("eraseBtn").classList.contains("active") ? 0 : state.selectedId;
+        const doorBlockId = runtimeBlockId("door");
+        const offset = Math.floor((size - 1) / 2);
+        const startX = x - offset;
+        const startY = y - offset;
+        let changed = false;
+        let blockedDoor = false;
+        for (let brushY = startY; brushY < startY + size; brushY += 1) {
+          for (let brushX = startX; brushX < startX + size; brushX += 1) {
+            if (brushX < 0 || brushY < 0 || brushX >= state.world.width || brushY >= state.world.height) continue;
+            if (!canPaintTile(layer, brushX, brushY, value, doorBlockId)) {
+              blockedDoor = true;
+              continue;
+            }
+            const index = brushY * state.world.width + brushX;
+            if (state.world[layer][index] === value) continue;
+            state.world[layer][index] = value;
+            changed = true;
+          }
+        }
+        if (!changed) {
+          if (blockedDoor) setStatus("Use the Move world door tool; worlds can only have one door.", "error");
+          return;
+        }
+        markDirty();
+        draw();
+      }
+
+      function canPaintTile(layer, x, y, value, doorBlockId = runtimeBlockId("door")) {
+        if (doorBlockId === null) return true;
+        const isCurrentDoor = layer === "foreground"
+          && x === Number(state.world.door?.x)
+          && y === Number(state.world.door?.y);
+        if (value === doorBlockId && !isCurrentDoor) return false;
+        if (isCurrentDoor && value !== doorBlockId) return false;
+        return true;
+      }
+
+      function fillBucketAt(event) {
+        if (!state.world || state.entityBusy || $("entityTool").value !== "bucket") return;
+        const rect = canvas.getBoundingClientRect();
+        const x = Math.floor((event.clientX - rect.left - state.offsetX) / (TILE * state.zoom));
+        const y = Math.floor((event.clientY - rect.top - state.offsetY) / (TILE * state.zoom));
+        if (x < 0 || y < 0 || x >= state.world.width || y >= state.world.height) return;
+
+        const layer = $("layerSelect").value;
+        const tiles = state.world[layer];
+        const startIndex = y * state.world.width + x;
+        const target = tiles[startIndex];
+        const replacement = $("eraseBtn").classList.contains("active") ? 0 : state.selectedId;
+        const doorBlockId = runtimeBlockId("door");
+        if (target === replacement) return;
+
+        const visited = new Uint8Array(tiles.length);
+        const queue = [startIndex];
+        visited[startIndex] = 1;
+        let changed = false;
+        let blockedDoor = false;
+        for (let cursor = 0; cursor < queue.length; cursor += 1) {
+          const index = queue[cursor];
+          if (tiles[index] !== target) continue;
+          const tileX = index % state.world.width;
+          const tileY = Math.floor(index / state.world.width);
+          if (!canPaintTile(layer, tileX, tileY, replacement, doorBlockId)) {
+            blockedDoor = true;
+            continue;
+          }
+          tiles[index] = replacement;
+          changed = true;
+          for (const [nextX, nextY] of [
+            [tileX - 1, tileY],
+            [tileX + 1, tileY],
+            [tileX, tileY - 1],
+            [tileX, tileY + 1],
+          ]) {
+            if (nextX < 0 || nextY < 0 || nextX >= state.world.width || nextY >= state.world.height) continue;
+            const nextIndex = nextY * state.world.width + nextX;
+            if (!visited[nextIndex] && tiles[nextIndex] === target) {
+              visited[nextIndex] = 1;
+              queue.push(nextIndex);
+            }
+          }
+        }
+        if (!changed) {
+          if (blockedDoor) setStatus("Use the Move world door tool; worlds can only have one door.", "error");
+          return;
+        }
+        markDirty();
+        draw();
+      }
+
+      function paintStrokeTo(event) {
+        const rect = canvas.getBoundingClientRect();
+        const cell = TILE * state.zoom;
+        const startX = Math.floor((state.lastX - rect.left - state.offsetX) / cell);
+        const startY = Math.floor((state.lastY - rect.top - state.offsetY) / cell);
+        const endX = Math.floor((event.clientX - rect.left - state.offsetX) / cell);
+        const endY = Math.floor((event.clientY - rect.top - state.offsetY) / cell);
+        const steps = Math.max(Math.abs(endX - startX), Math.abs(endY - startY));
+        const sampledTiles = new Set();
+        for (let step = 1; step <= steps; step += 1) {
+          const progress = step / steps;
+          const tileX = Math.round(startX + (endX - startX) * progress);
+          const tileY = Math.round(startY + (endY - startY) * progress);
+          const tileEvent = {
+            clientX: rect.left + state.offsetX + (tileX + 0.5) * cell,
+            clientY: rect.top + state.offsetY + (tileY + 0.5) * cell,
+          };
+          const tool = $("entityTool").value;
+          if (tool === "paint") paintAt(tileEvent);
+          else if (tool === "bucket") continue;
+          else if (tool.startsWith("add") || tool === "moveDoor") handleEntityTool(tileEvent);
+          else {
+            const tileKey = `${tileX}:${tileY}`;
+            if (sampledTiles.has(tileKey)) continue;
+            sampledTiles.add(tileKey);
+            handleEntityTool(tileEvent);
+          }
+        }
+        if ($("entityTool").value.startsWith("erase")) handleEntityTool(event);
+        state.lastX = event.clientX;
+        state.lastY = event.clientY;
+      }
+
+      function moveDoorTo(x, y) {
+        const doorBlockId = runtimeBlockId("door");
+        if (doorBlockId === null) {
+          setStatus("The world door block definition is missing.", "error");
+          return false;
+        }
+        const airBlockId = runtimeBlockId("air") ?? 0;
+        const bedrockBlockId = runtimeBlockId("bedrock");
+        const oldDoor = state.world.door || {};
+        const oldX = Number(oldDoor.x);
+        const oldY = Number(oldDoor.y);
+        const moved = oldX !== x || oldY !== y;
+        const foreground = state.world.foreground;
+        let changed = moved;
+
+        const setTile = (index, value) => {
+          if (foreground[index] === value) return;
+          foreground[index] = value;
+          changed = true;
+        };
+        if (moved && oldX >= 0 && oldX < state.world.width && oldY >= 0 && oldY < state.world.height) {
+          const oldIndex = oldY * state.world.width + oldX;
+          if (foreground[oldIndex] === doorBlockId) setTile(oldIndex, airBlockId);
+          const oldFloorY = oldY + 1;
+          if (
+            bedrockBlockId !== null
+            && oldFloorY < state.world.height
+            && foreground[oldFloorY * state.world.width + oldX] === bedrockBlockId
+          ) {
+            setTile(oldFloorY * state.world.width + oldX, airBlockId);
+          }
+        }
+
+        const doorIndex = y * state.world.width + x;
+        for (let index = 0; index < foreground.length; index += 1) {
+          if (index !== doorIndex && foreground[index] === doorBlockId) setTile(index, airBlockId);
+        }
+        setTile(doorIndex, doorBlockId);
+        for (let index = 0; index < state.world.background.length; index += 1) {
+          if (state.world.background[index] === doorBlockId) {
+            state.world.background[index] = airBlockId;
+            changed = true;
+          }
+        }
+        const floorY = y + 1;
+        if (bedrockBlockId !== null && floorY < state.world.height) {
+          setTile(floorY * state.world.width + x, bedrockBlockId);
+        }
+        state.world.door = { x, y };
+        return changed;
+      }
+
+      function resizeWorld() {
+        if (!state.world || state.entityBusy) return;
+        const width = Number($("widthInput").value);
+        const height = Number($("heightInput").value);
+        if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 512 || height > 512 || width * height > 250000) {
+          setStatus("World dimensions must be 1–512 tiles and no more than 250,000 total.", "error");
+          return;
+        }
+        if (width === state.world.width && height === state.world.height) return;
+        const resized = {};
+        for (const layer of ["foreground", "background"]) {
+          const tiles = new Array(width * height).fill(0);
+          const copyWidth = Math.min(width, state.world.width);
+          const copyHeight = Math.min(height, state.world.height);
+          for (let y = 0; y < copyHeight; y += 1) {
+            const oldStart = y * state.world.width;
+            const newStart = y * width;
+            for (let x = 0; x < copyWidth; x += 1) {
+              tiles[newStart + x] = state.world[layer][oldStart + x];
+            }
+          }
+          resized[layer] = tiles;
+        }
+        state.world.width = width;
+        state.world.height = height;
+        state.world.foreground = resized.foreground;
+        state.world.background = resized.background;
+        const doorX = Math.max(0, Math.min(width - 1, Number(state.world.door?.x) || 0));
+        const doorY = Math.max(0, Math.min(height - 1, Number(state.world.door?.y) || 0));
+        moveDoorTo(doorX, doorY);
+        $("worldSize").textContent = `${width} × ${height}`;
+        markDirty();
+        fitWorld();
+      }
+
+      async function saveWorld() {
+        if (!state.world || !state.dirty || state.entityBusy) return false;
+        state.entityBusy = true;
+        $("saveBtn").disabled = true;
+        setStatus("Saving world…");
+        try {
+          const payload = await request("/api/tools/worlds/save", {
+            method: "POST",
+            body: JSON.stringify({
+              name: state.world.name,
+              width: state.world.width,
+              height: state.world.height,
+              foreground: state.world.foreground,
+              background: state.world.background,
+              door: state.world.door,
+              entityChanges: entityChangesForSave(),
+            }),
+          });
+          updateEntitySnapshot(payload);
+          state.dirty = false;
+          setStatus(`Saved ${state.world.name}`, "success");
+          return true;
+        } catch (error) {
+          $("saveBtn").disabled = false;
+          setStatus(error.message, "error");
+          return false;
+        } finally {
+          state.entityBusy = false;
+        }
+      }
+
+      function updateEntitySnapshot(payload) {
+        if (payload.door) state.world.door = payload.door;
+        state.trees = payload.plantedTrees || [];
+        state.itemDrops = payload.itemDrops || [];
+        state.gemDrops = payload.gemDrops || [];
+        state.entityBaseline = currentEntities();
+        state.pendingChangeCount = 0;
+        state.serverTimeMs = Number(payload.serverTimeMs) || Date.now();
+        state.loadedAtMs = Date.now();
+        $("treeCount").textContent = `(${state.trees.length})`;
+        $("itemCount").textContent = `(${state.itemDrops.length})`;
+        $("gemCount").textContent = `(${state.gemDrops.length})`;
+        draw();
+      }
+
+      function renderTreeSeedOptions() {
+        const select = $("treeSeedSelect");
+        const treeSeeds = [...state.seedById.values()]
+          .filter((seed) => seed.TREE && typeof seed.TREE === "object")
+          .sort((a, b) => Number(a.ITEM_ID ?? a.SEED_ID) - Number(b.ITEM_ID ?? b.SEED_ID));
+        select.replaceChildren();
+        for (const seed of treeSeeds) {
+          const id = Number(seed.ITEM_ID ?? seed.SEED_ID);
+          select.add(new Option(`${seed.NAME || "Tree"} (#${id})`, String(id)));
+        }
+        if (!treeSeeds.length) select.add(new Option("No tree seeds found", ""));
+      }
+
+      function renderItemIdSuggestions() {
+        const itemType = $("itemTypeSelect").value;
+        const entries = itemType === "seed"
+          ? [...state.seedById.values()]
+          : itemType === "block"
+            ? state.blocks
+            : [];
+        const list = $("itemIdSuggestions");
+        list.replaceChildren();
+        for (const entry of entries) {
+          const id = Number(entry.ITEM_ID ?? entry.SEED_ID ?? entry.ID);
+          if (!Number.isInteger(id) || id < 0) continue;
+          const option = document.createElement("option");
+          option.value = String(id);
+          option.label = entry.NAME || `Item ${id}`;
+          list.append(option);
+        }
+      }
+
+      function renderEntityToolOptions() {
+        const tool = $("entityTool").value;
+        $("treeOptions").hidden = tool !== "addTree";
+        $("itemOptions").hidden = tool !== "addItem";
+        $("gemOptions").hidden = tool !== "addGem";
+        canvas.style.cursor = "crosshair";
+      }
+
+      function findTreeAtPoint(point, cell) {
+        let nearest = null;
+        let nearestDistance = Infinity;
+        for (const tree of state.trees) {
+          const seed = state.seedById.get(Number(tree.seedId));
+          if (!seed?.TREE) continue;
+          const growtimeMs = Math.max(1000, Number(seed.GROWTIME) * 1000 || 1000);
+          const now = state.serverTimeMs + Date.now() - state.loadedAtMs;
+          const progress = Math.max(0, Math.min(1, (now - Number(tree.plantedAtMs || 0)) / growtimeMs));
+          const size = cell * (0.35 + 0.65 * progress);
+          const left = state.offsetX + (tree.x + 0.5) * cell - size / 2;
+          const top = state.offsetY + (tree.y + 1) * cell - size;
+          const padding = Math.max(8, cell * 0.2);
+          if (
+            point.x < left - padding
+            || point.x > left + size + padding
+            || point.y < top - padding
+            || point.y > top + size + padding
+          ) continue;
+          const distance = Math.hypot(point.x - (left + size / 2), point.y - (top + size / 2));
+          if (distance < nearestDistance) {
+            nearest = tree;
+            nearestDistance = distance;
+          }
+        }
+        return nearest;
+      }
+
+      function findNearestDrop(drops, point, cell) {
+        const radius = Math.max(8, cell * 0.38);
+        let nearest = null;
+        let nearestDistance = radius;
+        for (const drop of drops) {
+          const x = state.offsetX + Number(drop.x) * cell;
+          const y = state.offsetY + Number(drop.y) * cell;
+          const distance = Math.hypot(point.x - x, point.y - y);
+          if (distance <= nearestDistance) {
+            nearest = drop;
+            nearestDistance = distance;
+          }
+        }
+        return nearest;
+      }
+
+      function refreshEntityCounts() {
+        $("treeCount").textContent = `(${state.trees.length})`;
+        $("itemCount").textContent = `(${state.itemDrops.length})`;
+        $("gemCount").textContent = `(${state.gemDrops.length})`;
+      }
+
+      function splitGemAmount(total) {
+        let remaining = total;
+        const values = [];
+        for (const denomination of [100, 50, 10, 5, 1]) {
+          while (remaining >= denomination) {
+            values.push(denomination);
+            remaining -= denomination;
+          }
+        }
+        return values;
+      }
+
+      function handleEntityTool(event) {
+        if (!state.world || state.entityBusy) return;
+        const tool = $("entityTool").value;
+        const rect = canvas.getBoundingClientRect();
+        const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+        const cell = TILE * state.zoom;
+        const worldX = (point.x - state.offsetX) / cell;
+        const worldY = (point.y - state.offsetY) / cell;
+        if (worldX < 0 || worldY < 0 || worldX >= state.world.width || worldY >= state.world.height) return;
+        const tileX = Math.floor(worldX);
+        const tileY = Math.floor(worldY);
+        const tileKey = `${tool}:${tileX}:${tileY}`;
+        const eraseTool = tool.startsWith("erase");
+        if (!eraseTool && state.strokeVisited.has(tileKey)) return;
+
+        let target;
+        let addedCount = 0;
+        if (tool === "eraseTree") {
+          const tree = findTreeAtPoint(point, cell);
+          if (!tree) {
+            return;
+          }
+          target = { type: "tree", id: tree.id };
+        } else if (tool === "eraseItem") {
+          const item = findNearestDrop(state.itemDrops, point, cell);
+          if (!item) {
+            return;
+          }
+          target = { type: "item", id: item.id };
+        } else if (tool === "eraseGem") {
+          const gem = findNearestDrop(state.gemDrops, point, cell);
+          if (!gem) {
+            return;
+          }
+          target = { type: "gem", id: gem.id };
+        } else if (tool === "addTree") {
+          const seedId = Number($("treeSeedSelect").value);
+          if (!Number.isInteger(seedId) || seedId < 0) {
+            setStatus("Choose a tree seed first.", "error");
+            return;
+          }
+          if (state.trees.some((tree) => Number(tree.x) === tileX && Number(tree.y) === tileY)) return;
+          if (!canStageEntityChanges()) return;
+          addedCount = 1;
+          state.trees.push({
+            id: `draft:${crypto.randomUUID()}`,
+            x: tileX,
+            y: tileY,
+            seedId,
+            plantedAtMs: state.serverTimeMs + Date.now() - state.loadedAtMs,
+            readyDrops: [],
+          });
+        } else if (tool === "addItem") {
+          const itemId = Number($("itemIdInput").value);
+          if (!Number.isInteger(itemId) || itemId < 0 || itemId > 1_000_000) {
+            setStatus("Enter a valid item ID.", "error");
+            return;
+          }
+          if (!canStageEntityChanges()) return;
+          addedCount = 1;
+          state.itemDrops.push({
+            id: `draft:${crypto.randomUUID()}`,
+            x: tileX + 0.5,
+            y: tileY + 0.5,
+            itemId,
+            itemType: $("itemTypeSelect").value,
+          });
+        } else if (tool === "addGem") {
+          const min = Number($("gemMinInput").value);
+          const max = Number($("gemMaxInput").value);
+          if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max > 10_000 || min > max) {
+            setStatus("Gem amounts must be whole numbers from 1 to 10,000, with minimum no greater than maximum.", "error");
+            return;
+          }
+          const total = min + Math.floor(Math.random() * (max - min + 1));
+          const values = splitGemAmount(total);
+          if (!canStageEntityChanges(values.length)) return;
+          addedCount = values.length;
+          for (const value of values) {
+            state.gemDrops.push({
+              id: `draft:${crypto.randomUUID()}`,
+              x: tileX + 0.5 + (Math.random() - 0.5) * 0.28,
+              y: tileY + 0.5 + (Math.random() - 0.5) * 0.28,
+              value,
+            });
+          }
+        } else if (tool === "moveDoor") {
+          if (!moveDoorTo(tileX, tileY)) return;
+        } else {
+          return;
+        }
+
+        if (target) {
+          const list = target.type === "tree" ? state.trees : target.type === "item" ? state.itemDrops : state.gemDrops;
+          const index = list.findIndex((entity) => String(entity.id) === String(target.id));
+          const targetKey = `${tool}:${target.id}`;
+          if (index < 0 || state.strokeVisited.has(targetKey)) return;
+          const isDraft = String(target.id).startsWith("draft:");
+          if (!isDraft && !canStageEntityChanges()) return;
+          list.splice(index, 1);
+          state.pendingChangeCount += isDraft ? -1 : 1;
+          state.strokeVisited.add(targetKey);
+        } else {
+          state.pendingChangeCount += addedCount;
+          state.strokeVisited.add(tileKey);
+        }
+        refreshEntityCounts();
+        markDirty();
+        draw();
+      }
+
+      $("worldSelect").addEventListener("change", async (event) => {
+        if (state.entityBusy) {
+          event.target.value = state.world?.name || "";
+          return;
+        }
+        if (state.dirty && !window.confirm("Discard your unsaved changes and load another world?")) {
+          event.target.value = state.world?.name || "";
+          return;
+        }
+        try {
+          await loadWorld(event.target.value);
+        } catch (error) {
+          setStatus(error.message, "error");
+        }
+      });
+      $("reloadBtn").addEventListener("click", async () => {
+        if (state.entityBusy) return;
+        if (state.dirty && !window.confirm("Discard your unsaved changes and reload this world?")) return;
+        try {
+          await loadWorld($("worldSelect").value);
+        } catch (error) {
+          setStatus(error.message, "error");
+        }
+      });
+      $("resizeBtn").addEventListener("click", resizeWorld);
+      $("saveBtn").addEventListener("click", saveWorld);
+      $("eraseBtn").addEventListener("click", () => $("eraseBtn").classList.toggle("active"));
+      $("entityTool").addEventListener("change", renderEntityToolOptions);
+      $("itemTypeSelect").addEventListener("change", renderItemIdSuggestions);
+      $("searchInput").addEventListener("input", renderPalette);
+      $("showAllTypesBtn").addEventListener("click", () => {
+        document.querySelectorAll("[data-block-type]").forEach((input) => { input.checked = true; });
+        draw();
+      });
+      for (const id of ["showForeground", "showBackground", "showGrid", "showTrees", "showItems", "showGems"]) $(id).addEventListener("change", draw);
+      renderEntityToolOptions();
+      canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+      canvas.addEventListener("pointerdown", (event) => {
+        canvas.setPointerCapture(event.pointerId);
+        state.pointerDown = true;
+        state.strokeVisited.clear();
+        state.panning = event.button === 1 || event.button === 2 || state.spaceDown;
+        state.lastX = event.clientX;
+        state.lastY = event.clientY;
+        if (!state.panning && event.button === 0) {
+          const tool = $("entityTool").value;
+          if (tool === "paint") paintAt(event);
+          else if (tool === "bucket") fillBucketAt(event);
+          else handleEntityTool(event);
+        }
+      });
+      canvas.addEventListener("pointermove", (event) => {
+        if (!state.pointerDown) return;
+        if (state.panning) {
+          state.offsetX += event.clientX - state.lastX;
+          state.offsetY += event.clientY - state.lastY;
+          state.lastX = event.clientX;
+          state.lastY = event.clientY;
+          draw();
+        } else if (event.buttons & 1) {
+          paintStrokeTo(event);
+        }
+      });
+      canvas.addEventListener("pointerup", () => {
+        state.pointerDown = false;
+        state.panning = false;
+        state.strokeVisited.clear();
+      });
+      canvas.addEventListener("pointercancel", () => {
+        state.pointerDown = false;
+        state.panning = false;
+        state.strokeVisited.clear();
+      });
+      canvas.addEventListener("wheel", (event) => {
+        event.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const px = event.clientX - rect.left;
+        const py = event.clientY - rect.top;
+        const worldX = (px - state.offsetX) / state.zoom;
+        const worldY = (py - state.offsetY) / state.zoom;
+        state.zoom = Math.max(0.08, Math.min(3, state.zoom * (event.deltaY < 0 ? 1.12 : 1 / 1.12)));
+        state.offsetX = px - worldX * state.zoom;
+        state.offsetY = py - worldY * state.zoom;
+        draw();
+      }, { passive: false });
+      window.addEventListener("keydown", (event) => {
+        if (event.code === "Space" && !["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) {
+          state.spaceDown = true;
+          event.preventDefault();
+        }
+        if (event.key === "Escape") $("eraseBtn").classList.remove("active");
+      });
+      window.addEventListener("keyup", (event) => { if (event.code === "Space") state.spaceDown = false; });
+      window.addEventListener("resize", fitWorld);
+      new ResizeObserver(draw).observe(viewport);
+      window.addEventListener("beforeunload", (event) => {
+        if (!state.dirty) return;
+        event.preventDefault();
+        event.returnValue = "";
+      });
+
+      async function init() {
+        try {
+          const { worlds } = await request("/api/tools/worlds/editor-list");
+          state.worlds = worlds;
+          const select = $("worldSelect");
+          select.replaceChildren(new Option("Select a world…", ""));
+          for (const name of worlds) select.add(new Option(name, name));
+          $("emptyMessage").hidden = worlds.length > 0;
+          if (!worlds.length) {
+            setStatus("No saved worlds found.", "error");
+            return;
+          }
+          select.value = worlds.includes("start") ? "start" : worlds[0];
+          await loadWorld(select.value);
+        } catch (error) {
+          setStatus(error.message, "error");
+        }
+      }
+      init();
+    </script>
+  </body>
+</html>

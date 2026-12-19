@@ -350,7 +350,12 @@ export function createChatDebugController({ state, screens, canvas, ctx, element
         const row = document.createElement("div");
         row.className = `chatLine ${line.kind}`;
         if (line.kind === "player") {
-          row.innerHTML = `<strong>${escapeHtml(line.username || "player")}</strong>: ${escapeHtml(line.text)}`;
+          const name = document.createElement("strong");
+          name.textContent = line.username || "player";
+          if (/^#[0-9a-f]{6}$/i.test(line.nameColor || "")) {
+            name.style.color = line.nameColor;
+          }
+          row.append(name, document.createTextNode(`: ${line.text}`));
         } else {
           row.textContent = line.text;
         }
@@ -371,7 +376,7 @@ export function createChatDebugController({ state, screens, canvas, ctx, element
     renderCallDepth -= 1;
   }
 
-  function appendChatLine(kind, text, username = "") {
+  function appendChatLine(kind, text, username = "", nameColor = "") {
     appendCallDepth += 1;
     if (appendCallDepth > 20) {
       console.error("appendChatLine recursion detected", {kind, text, username});
@@ -384,6 +389,7 @@ export function createChatDebugController({ state, screens, canvas, ctx, element
       kind,
       text: String(text || "").trim(),
       username: String(username || "").trim(),
+      nameColor: /^#[0-9a-f]{6}$/i.test(nameColor) ? nameColor : "",
       createdAt: Date.now(),
     };
 

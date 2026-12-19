@@ -17,6 +17,8 @@ JWT_SECRET = os.getenv("JWT_SECRET", "dev_secret_change_me")
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRES_SECONDS = 7 * 24 * 60 * 60
 ALLOWED_ITEM_TYPES = {"seed", "block", "furniture", "clothes"}
+PERMISSION_LEVELS = ("Player", "Mod", "Admin", "Owner")
+DEFAULT_NAME_COLOR = "#FFFFFF"
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data" / "db"
@@ -73,8 +75,12 @@ def initialize_db() -> None:
                 password_hash TEXT NOT NULL,
                 inventory_json TEXT NOT NULL DEFAULT '{}',
                 inventory_slots INTEGER NOT NULL DEFAULT 20,
+                permission_level TEXT NOT NULL DEFAULT 'Player',
+                name_color TEXT NOT NULL DEFAULT '#FFFFFF',
+                is_banned INTEGER NOT NULL DEFAULT 0,
                 news_seen_revision TEXT NOT NULL DEFAULT '',
-                created_at INTEGER NOT NULL
+                created_at INTEGER NOT NULL,
+                last_login_at INTEGER NOT NULL DEFAULT 0
             )
             """
         )
@@ -104,20 +110,33 @@ def initialize_db() -> None:
                 gems INTEGER NOT NULL DEFAULT 0,
                 inventory_json TEXT NOT NULL DEFAULT '{}',
                 inventory_slots INTEGER NOT NULL DEFAULT 20,
+                permission_level TEXT NOT NULL DEFAULT 'Player',
+                name_color TEXT NOT NULL DEFAULT '#FFFFFF',
+                is_banned INTEGER NOT NULL DEFAULT 0,
                 news_seen_revision TEXT NOT NULL DEFAULT '',
-                created_at INTEGER NOT NULL
+                created_at INTEGER NOT NULL,
+                last_connected_at INTEGER NOT NULL DEFAULT 0,
+                last_login_at INTEGER NOT NULL DEFAULT 0
             )
             """
         )
-        conn.execute(
-            """
+        sbox_profiles_schema = """
             CREATE TABLE IF NOT EXISTS sbox_profiles (
-                steam_id TEXT PRIMARY KEY,
-                guest_profile_id INTEGER NOT NULL UNIQUE,
-                created_at INTEGER NOT NULL
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                steam_id TEXT NOT NULL UNIQUE,
+                username TEXT NOT NULL,
+                gems INTEGER NOT NULL DEFAULT 0,
+                inventory_json TEXT NOT NULL DEFAULT '{}',
+                inventory_slots INTEGER NOT NULL DEFAULT 20,
+                permission_level TEXT NOT NULL DEFAULT 'Player',
+                name_color TEXT NOT NULL DEFAULT '#FFFFFF',
+                is_banned INTEGER NOT NULL DEFAULT 0,
+                news_seen_revision TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL,
+                last_login_at INTEGER NOT NULL DEFAULT 0
             )
-            """
-        )
+        """
+        conn.execute(sbox_profiles_schema)
 
         # migrate existing tables as needed
         columns = {
@@ -145,6 +164,14 @@ def initialize_db() -> None:
             conn.execute("ALTER TABLE users ADD COLUMN inventory_slots INTEGER NOT NULL DEFAULT 20")
         if "news_seen_revision" not in user_columns:
             conn.execute("ALTER TABLE users ADD COLUMN news_seen_revision TEXT NOT NULL DEFAULT ''")
+        for column, definition in (
+            ("permission_level", "TEXT NOT NULL DEFAULT 'Player'"),
+            ("name_color", "TEXT NOT NULL DEFAULT '#FFFFFF'"),
+            ("is_banned", "INTEGER NOT NULL DEFAULT 0"),
+            ("last_login_at", "INTEGER NOT NULL DEFAULT 0"),
+        ):
+            if column not in user_columns:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {column} {definition}")
 
         guest_columns = {
             str(row["name"]).lower()
@@ -156,23 +183,104 @@ def initialize_db() -> None:
             conn.execute("ALTER TABLE guest_profiles ADD COLUMN inventory_slots INTEGER NOT NULL DEFAULT 20")
         if "news_seen_revision" not in guest_columns:
             conn.execute("ALTER TABLE guest_profiles ADD COLUMN news_seen_revision TEXT NOT NULL DEFAULT ''")
+        for column, definition in (
+            ("permission_level", "TEXT NOT NULL DEFAULT 'Player'"),
+            ("name_color", "TEXT NOT NULL DEFAULT '#FFFFFF'"),
+            ("is_banned", "INTEGER NOT NULL DEFAULT 0"),
+            ("last_login_at", "INTEGER NOT NULL DEFAULT 0"),
+        ):
+            if column not in guest_columns:
+                conn.execute(f"ALTER TABLE guest_profiles ADD COLUMN {column} {definition}")
+        if "last_connected_at" not in guest_columns:
+            conn.execute("ALTER TABLE guest_profiles ADD COLUMN last_connected_at INTEGER NOT NULL DEFAULT 0")
+        conn.execute(
+            "UPDATE guest_profiles SET last_connected_at = ? WHERE last_connected_at = 0",
+            (int(time.time()),),
+        )
+        sbox_columns = {
+            str(row["name"]).lower()
+            for row in conn.execute("PRAGMA table_info(sbox_profiles)").fetchall()
+        }
+        if "guest_profile_id" in sbox_columns:
+            legacy_count = int(conn.execute("SELECT COUNT(*) FROM sbox_profiles").fetchone()[0])
+            matching_count = int(
+                conn.execute(
+                    """
+                    SELECT COUNT(*)
+                    FROM sbox_profiles sp
+                    JOIN guest_profiles gp ON gp.id = sp.guest_profile_id
+                    """
+                ).fetchone()[0]
+            )
+            if matching_count != legacy_count:
+                raise RuntimeError("Cannot migrate s&box profiles: one or more linked guest profiles are missing")
+
+            conn.execute("ALTER TABLE sbox_profiles RENAME TO sbox_profiles_legacy")
+            conn.execute(sbox_profiles_schema)
+            conn.execute(
+                """
+                INSERT INTO sbox_profiles (
+                    id, steam_id, username, gems, inventory_json, inventory_slots,
+                    permission_level, name_color, is_banned, news_seen_revision,
+                    created_at, last_login_at
+                )
+                SELECT gp.id, legacy.steam_id, gp.username, gp.gems, gp.inventory_json,
+                       gp.inventory_slots, gp.permission_level, gp.name_color, gp.is_banned,
+                       gp.news_seen_revision, gp.created_at, gp.last_login_at
+                FROM sbox_profiles_legacy legacy
+                JOIN guest_profiles gp ON gp.id = legacy.guest_profile_id
+                """
+            )
+            conn.execute(
+                """
+                DELETE FROM guest_profiles
+                WHERE id IN (SELECT guest_profile_id FROM sbox_profiles_legacy)
+                """
+            )
+            conn.execute("DROP TABLE sbox_profiles_legacy")
+
+
+def get_profile_access(profile_type: str, profile_id: int) -> dict[str, Any] | None:
+    if profile_id <= 0 or profile_type not in {"user", "guest", "sbox"}:
+        return None
+
+    table = {"user": "users", "guest": "guest_profiles", "sbox": "sbox_profiles"}[profile_type]
+    with get_db() as conn:
+        row = conn.execute(
+            f"SELECT permission_level, name_color, is_banned FROM {table} WHERE id = ?",
+            (profile_id,),
+        ).fetchone()
+    if not row:
+        return None
+
+    permission_level = str(row["permission_level"] or "Player")
+    if permission_level not in PERMISSION_LEVELS:
+        permission_level = "Player"
+    name_color = str(row["name_color"] or DEFAULT_NAME_COLOR)
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", name_color):
+        name_color = DEFAULT_NAME_COLOR
+    return {
+        "permission_level": permission_level,
+        "name_color": name_color,
+        "is_banned": bool(row["is_banned"]),
+    }
 
 
 def get_news_seen_revision(profile_type: str, profile_id: int) -> str:
-    if profile_id <= 0 or profile_type not in {"user", "guest"}:
+    if profile_id <= 0 or profile_type not in {"user", "guest", "sbox"}:
         return ""
 
-    table = "users" if profile_type == "user" else "guest_profiles"
+    table = {"user": "users", "guest": "guest_profiles", "sbox": "sbox_profiles"}[profile_type]
     with get_db() as conn:
         row = conn.execute(f"SELECT news_seen_revision FROM {table} WHERE id = ?", (profile_id,)).fetchone()
     return str(row["news_seen_revision"] or "") if row else ""
 
 
 def set_news_seen_revision(profile_type: str, profile_id: int, revision: str) -> None:
-    if profile_id <= 0 or profile_type not in {"user", "guest"}:
+    if profile_id <= 0 or profile_type not in {"user", "guest", "sbox"}:
         return
 
-    table = "users" if profile_type == "user" else "guest_profiles"
+    table = {"user": "users", "guest": "guest_profiles", "sbox": "sbox_profiles"}[profile_type]
     with get_db() as conn:
         conn.execute(
             f"UPDATE {table} SET news_seen_revision = ? WHERE id = ?",
@@ -413,8 +521,12 @@ def get_or_create_guest_profile(device_id: str) -> dict[str, Any] | None:
         guest_number = secrets.randbelow(900) + 100
         guest_username = f"Guest_{guest_number}"
         cursor = conn.execute(
-            "INSERT INTO guest_profiles (device_id, username, gems, inventory_slots, created_at) VALUES (?, ?, ?, ?, ?)",
-            (normalized_device_id, guest_username, 0, 20, now),
+            """
+            INSERT INTO guest_profiles
+                (device_id, username, gems, inventory_slots, created_at, last_connected_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (normalized_device_id, guest_username, 0, 20, now, now),
         )
         profile_id = int(cursor.lastrowid)
 
@@ -428,6 +540,39 @@ def get_or_create_guest_profile(device_id: str) -> dict[str, Any] | None:
     }
 
 
+def record_user_login(user_id: int, logged_in_at: int | None = None) -> None:
+    if user_id <= 0:
+        return
+    timestamp = int(time.time()) if logged_in_at is None else int(logged_in_at)
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE users SET last_login_at = ? WHERE id = ?",
+            (timestamp, user_id),
+        )
+
+
+def record_guest_login(profile_id: int, logged_in_at: int | None = None) -> None:
+    if profile_id <= 0:
+        return
+    timestamp = int(time.time()) if logged_in_at is None else int(logged_in_at)
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE guest_profiles SET last_login_at = ?, last_connected_at = ? WHERE id = ?",
+            (timestamp, timestamp, profile_id),
+        )
+
+
+def record_sbox_login(profile_id: int, logged_in_at: int | None = None) -> None:
+    if profile_id <= 0:
+        return
+    timestamp = int(time.time()) if logged_in_at is None else int(logged_in_at)
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE sbox_profiles SET last_login_at = ? WHERE id = ?",
+            (timestamp, profile_id),
+        )
+
+
 def get_or_create_sbox_profile(steam_id: str, display_name: str) -> dict[str, Any]:
     normalized_steam_id = str(steam_id or "").strip()
     if not re.fullmatch(r"[0-9]{1,20}", normalized_steam_id) or int(normalized_steam_id) <= 0:
@@ -439,39 +584,33 @@ def get_or_create_sbox_profile(steam_id: str, display_name: str) -> dict[str, An
     with get_db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         existing = conn.execute(
-            "SELECT guest_profile_id FROM sbox_profiles WHERE steam_id = ?",
+            "SELECT id FROM sbox_profiles WHERE steam_id = ?",
             (normalized_steam_id,),
         ).fetchone()
 
         if existing:
-            profile_id = int(existing["guest_profile_id"])
+            profile_id = int(existing["id"])
             conn.execute(
-                "UPDATE guest_profiles SET username = ? WHERE id = ?",
+                "UPDATE sbox_profiles SET username = ? WHERE id = ?",
                 (username, profile_id),
             )
         else:
             now = int(time.time())
-            device_id = f"sbox_{secrets.token_hex(32)}"
             cursor = conn.execute(
                 """
-                INSERT INTO guest_profiles
-                    (device_id, username, gems, inventory_slots, created_at)
-                VALUES (?, ?, 0, 20, ?)
+                INSERT INTO sbox_profiles (steam_id, username, created_at)
+                VALUES (?, ?, ?)
                 """,
-                (device_id, username, now),
+                (normalized_steam_id, username, now),
             )
             profile_id = int(cursor.lastrowid)
-            conn.execute(
-                "INSERT INTO sbox_profiles (steam_id, guest_profile_id, created_at) VALUES (?, ?, ?)",
-                (normalized_steam_id, profile_id, now),
-            )
 
         profile = conn.execute(
-            "SELECT id, username, gems, inventory_json, inventory_slots FROM guest_profiles WHERE id = ?",
+            "SELECT id, username, gems, inventory_json, inventory_slots FROM sbox_profiles WHERE id = ?",
             (profile_id,),
         ).fetchone()
         if not profile:
-            raise RuntimeError("s&box profile points to a missing player profile")
+            raise RuntimeError("Failed to load s&box profile")
 
     return {
         "id": int(profile["id"]),
@@ -558,6 +697,76 @@ def set_guest_profile_inventory(profile_id: int, inventory: dict[str, int]) -> N
     with get_db() as conn:
         conn.execute(
             "UPDATE guest_profiles SET inventory_json = ? WHERE id = ?",
+            (serialize_inventory_json(inventory), profile_id),
+        )
+
+
+def get_sbox_profile_gems(profile_id: int) -> int:
+    if profile_id <= 0:
+        return 0
+    with get_db() as conn:
+        row = conn.execute("SELECT gems FROM sbox_profiles WHERE id = ?", (profile_id,)).fetchone()
+    if not row:
+        return 0
+    try:
+        return max(0, int(row["gems"]))
+    except Exception:
+        return 0
+
+
+def get_sbox_profile_inventory_slots(profile_id: int, default: int = 20) -> int:
+    if profile_id <= 0:
+        return default
+    with get_db() as conn:
+        row = conn.execute("SELECT inventory_slots FROM sbox_profiles WHERE id = ?", (profile_id,)).fetchone()
+    if not row or row["inventory_slots"] is None:
+        return default
+    try:
+        return int(row["inventory_slots"])
+    except Exception:
+        return default
+
+
+def set_sbox_profile_inventory_slots(profile_id: int, slots: int) -> None:
+    if profile_id <= 0:
+        return
+    try:
+        slots_val = max(1, int(slots))
+    except Exception:
+        return
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE sbox_profiles SET inventory_slots = ? WHERE id = ?",
+            (slots_val, profile_id),
+        )
+
+
+def set_sbox_profile_gems(profile_id: int, gems: int) -> None:
+    if profile_id <= 0:
+        return
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE sbox_profiles SET gems = ? WHERE id = ?",
+            (max(0, int(gems)), profile_id),
+        )
+
+
+def get_sbox_profile_inventory(profile_id: int) -> dict[str, int]:
+    if profile_id <= 0:
+        return {}
+    with get_db() as conn:
+        row = conn.execute("SELECT inventory_json FROM sbox_profiles WHERE id = ?", (profile_id,)).fetchone()
+    if not row:
+        return {}
+    return parse_inventory_json(row["inventory_json"])
+
+
+def set_sbox_profile_inventory(profile_id: int, inventory: dict[str, int]) -> None:
+    if profile_id <= 0:
+        return
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE sbox_profiles SET inventory_json = ? WHERE id = ?",
             (serialize_inventory_json(inventory), profile_id),
         )
 

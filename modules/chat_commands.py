@@ -6,6 +6,18 @@ from modules.events import trigger_event
 
 
 COMMAND_HELP = "Commands: /noclip, /fly, /news, /pull <user>, /to <user>, /door <x> <y>, /weather <id>, /event <id>, /update <countdown>"
+COMMAND_PERMISSION_LEVELS = {
+    "noclip": "Admin",
+    "fly": "Admin",
+    "door": "Admin",
+    "movedoor": "Admin",
+    "weather": "Admin",
+    "event": "Admin",
+    "update": "Admin",
+    "pull": "Mod",
+    "to": "Mod",
+}
+PERMISSION_RANK = {"Player": 0, "Mod": 1, "Admin": 2, "Owner": 3}
 
 
 def _normalize_name(value: Any) -> str:
@@ -60,6 +72,7 @@ def process_chat_command(
     client_id: str,
     client_username: str,
     world: dict[str, Any],
+    permission_level: str = "Player",
 ) -> dict[str, Any] | None:
     text = str(raw_message or "").strip()
     if not text.startswith("/"):
@@ -89,6 +102,15 @@ def process_chat_command(
     if not player:
         return {
             "sender_message": "You are not in a world.",
+            "direct_messages": [],
+            "teleports": [],
+            "state_update": None,
+        }
+
+    required_permission = COMMAND_PERMISSION_LEVELS.get(command)
+    if required_permission and PERMISSION_RANK.get(permission_level, 0) < PERMISSION_RANK[required_permission]:
+        return {
+            "sender_message": f"This command requires {required_permission} permission.",
             "direct_messages": [],
             "teleports": [],
             "state_update": None,

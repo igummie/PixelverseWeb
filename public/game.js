@@ -1586,6 +1586,12 @@ function handleSocketMessage(msg) {
     return;
   }
 
+  if (msg.type === "gems_update") {
+    state.gems = Math.max(0, Number(msg.gems) || 0);
+    updateGemUi();
+    return;
+  }
+
   if (msg.type === "world_snapshot") {
     resetReconnectState();
     state.world = msg.world;
@@ -1655,7 +1661,42 @@ function handleSocketMessage(msg) {
     return;
   }
 
+  if (msg.type === "world_editor_updated" && state.world) {
+    state.world.width = Number(msg.width);
+    state.world.height = Number(msg.height);
+    state.world.foreground = Array.isArray(msg.foreground) ? msg.foreground : [];
+    state.world.background = Array.isArray(msg.background) ? msg.background : [];
+    state.world.tiles = state.world.foreground;
+    state.world.door = msg.door || state.world.door;
+    state.players.clear();
+    for (const player of msg.players || []) {
+      initializeRemotePlayerTracking(player);
+      state.players.set(player.id, player);
+      if (player.id === state.selfId) {
+        state.me.x = player.x;
+        state.me.y = player.y;
+        state.velocity.x = 0;
+        state.velocity.y = 0;
+      }
+    }
+    state.tileDamage.clear();
+    worldUtils.rebuildWorldRenderCache();
+    gameStatus.textContent = `World: ${state.world.name} | Players: ${state.players.size}`;
+    pauseMenu.updatePauseInfo();
+    return;
+  }
+
   if (!state.world) {
+    return;
+  }
+
+  if (msg.type === "player_profile_updated") {
+    const player = state.players.get(msg.id);
+    if (player) {
+      player.username = String(msg.username || player.username || "player");
+      player.nameColor = String(msg.nameColor || "#FFFFFF");
+      player.permissionLevel = String(msg.permissionLevel || "Player");
+    }
     return;
   }
 
@@ -1767,7 +1808,7 @@ function handleSocketMessage(msg) {
       return;
     }
 
-    appendChatLine("player", messageText, username);
+    appendChatLine("player", messageText, username, msg.nameColor);
     setPlayerChatBubble(String(msg.id || ""), messageText);
     return;
   }
@@ -2556,7 +2597,8 @@ function drawPlayers() {
     ctx.fillStyle = player.id === state.selfId ? "#22c55e" : "#3b82f6";
     ctx.fillRect(screenX, screenY, playerDrawW, playerDrawH);
 
-    ctx.fillStyle = "#f9fafb";
+    const nameColor = String(player.nameColor || "");
+    ctx.fillStyle = /^#[0-9a-f]{6}$/i.test(nameColor) ? nameColor : "#f9fafb";
     ctx.font = `${Math.max(10, Math.floor(12 * state.camera.zoom))}px "Segoe UI", Tahoma, sans-serif`;
     ctx.fillText(player.username ?? "player", screenX + playerDrawW * 0.5, screenY - 6 * state.camera.zoom);
     chatBubbles.drawPlayerBubbles(

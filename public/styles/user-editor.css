@@ -1,0 +1,351 @@
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", Tahoma, sans-serif;
+  background: #10161d;
+  color: #e8eef5;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: radial-gradient(ellipse at top, #1d2b37, #10161d 60%);
+}
+
+button, input, select { font: inherit; }
+
+button, select, input {
+  border: 1px solid #425361;
+  border-radius: 7px;
+  background: #18232d;
+  color: inherit;
+}
+
+button {
+  padding: 9px 13px;
+  background: #2577a8;
+  border-color: #3b94c5;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) { background: #318bbd; }
+button:disabled { opacity: .48; cursor: not-allowed; }
+button.secondary { background: #273642; border-color: #425361; }
+
+.editorSwitcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px clamp(12px, 3vw, 36px);
+  border-bottom: 1px solid #283744;
+}
+
+.editorSwitcher a {
+  color: #bfd0dc;
+  text-decoration: none;
+  background: #192630;
+  border: 1px solid #344552;
+  border-radius: 999px;
+  padding: 7px 12px;
+}
+
+.editorSwitcher a.active { color: white; background: #2577a8; border-color: #3b94c5; }
+
+.editor {
+  width: min(1200px, calc(100% - 28px));
+  margin: 20px auto;
+}
+
+.panel {
+  border: 1px solid #31424f;
+  border-radius: 12px;
+  background: rgba(25, 37, 47, .96);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .22);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 17px 20px;
+}
+
+h1, h2, h3, p { margin-top: 0; }
+h1 { margin-bottom: 4px; font-size: 1.4rem; }
+h2 { margin-bottom: 6px; }
+h3 { margin-bottom: 10px; font-size: 1rem; }
+.toolbar p, .hint { margin-bottom: 0; color: #9eb0bd; font-size: .9rem; }
+#status { color: #c3d6e3; font-size: .9rem; }
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(230px, .75fr) minmax(360px, 1.7fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.profilePanel, .detailsPanel { padding: 18px; }
+.profilePanel label { display: block; margin-bottom: 9px; font-weight: 650; }
+#profileSelect { width: 100%; min-height: 440px; padding: 6px; }
+#profileSelect option { padding: 8px; }
+.profilePanel .hint { margin-top: 12px; line-height: 1.45; }
+
+.detailsPanel { min-width: 0; }
+.detailsPanel > .hint { margin-bottom: 20px; }
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding-bottom: 20px;
+}
+.formGrid label { display: grid; gap: 6px; color: #c4d2dc; font-size: .9rem; }
+.formGrid input, .formGrid select { width: 100%; min-height: 40px; padding: 7px 9px; }
+.formGrid input[type="color"] { padding: 4px; }
+
+#inventorySection, .moderation {
+  border-top: 1px solid #344552;
+  padding: 18px 0;
+}
+
+.sectionHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sectionHeading h3 { margin-bottom: 0; }
+.slotLimit { display: flex; align-items: center; gap: 8px; color: #91a5b3; font-size: .85rem; }
+.slotLimit input { width: 90px; min-height: 36px; padding: 6px 8px; }
+.inventoryHint { margin: 10px 0 12px; }
+.inventoryGridFrame {
+  max-height: 470px;
+  overflow: auto;
+  padding: 9px;
+  border: 1px solid #344552;
+  border-radius: 9px;
+  background: #111a22;
+}
+.inventoryGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 56px);
+  gap: 5px;
+  justify-content: start;
+  min-width: 0;
+}
+.inventorySlot {
+  position: relative;
+  display: grid;
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  flex: 0 0 56px;
+  place-items: center;
+  overflow: hidden;
+  padding: 5px;
+  border: 2px solid #596a75;
+  border-radius: 5px;
+  background: linear-gradient(145deg, #34424c, #222e37);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .35), 0 2px 3px rgba(0, 0, 0, .2);
+}
+.inventorySlot:hover:not(:disabled) { border-color: #b6d5e7; background: #405462; }
+.inventorySlot.empty { background: rgba(31, 44, 54, .7); border-color: #394a55; }
+.inventoryItemIcon { display: block; width: 40px; height: 40px; object-fit: contain; image-rendering: pixelated; }
+.inventoryItemFallback {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid #78909f;
+  border-radius: 4px;
+  background: #334753;
+  color: #e4edf3;
+  font-weight: 700;
+}
+.inventoryItemCount {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  max-width: 48px;
+  overflow: hidden;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: rgba(7, 12, 16, .86);
+  color: #fff;
+  font-size: .68rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px #000;
+}
+
+.slotDialog {
+  width: min(940px, calc(100vw - 28px));
+  max-width: 940px;
+  max-height: min(86vh, 820px);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #526775;
+  border-radius: 12px;
+  background: #192630;
+  color: #e8eef5;
+  box-shadow: 0 18px 70px rgba(0, 0, 0, .6);
+}
+.slotDialog::backdrop { background: rgba(3, 8, 12, .76); backdrop-filter: blur(2px); }
+.slotDialogHeader, .slotDialogActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 18px;
+  border-bottom: 1px solid #344552;
+}
+.slotDialogHeader { justify-content: space-between; }
+.slotDialogHeader h2 { margin: 0 0 4px; font-size: 1.15rem; }
+.slotDialogHeader .hint { line-height: 1.4; }
+#closeSlotDialogBtn { padding: 5px 11px; font-size: 1.25rem; }
+.slotDialogBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 250px;
+  min-height: 390px;
+  max-height: calc(86vh - 135px);
+}
+.itemPicker { min-width: 0; padding: 15px; }
+.pickerFilters { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 10px; }
+.pickerFilters label, .slotEditControls label { display: grid; gap: 5px; color: #c4d2dc; font-size: .85rem; }
+.pickerFilters input, .pickerFilters select, .slotEditControls input, .slotEditControls select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 8px;
+}
+.itemCatalogGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 132px));
+  align-content: start;
+  justify-content: start;
+  gap: 8px;
+  max-height: 490px;
+  margin-top: 12px;
+  padding: 2px;
+  overflow-y: auto;
+}
+.catalogItem {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  min-height: 112px;
+  grid-template-rows: 52px minmax(18px, auto) 16px;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  padding: 7px 5px;
+  overflow: hidden;
+  border-color: #405461;
+  background: #202f39;
+}
+.catalogItem .inventoryItemIcon { width: 44px; height: 44px; }
+.catalogItem.selected { border-color: #75c4ed; background: #29485a; box-shadow: 0 0 0 1px #75c4ed; }
+.catalogItemName { width: 100%; overflow: hidden; font-size: .78rem; text-overflow: ellipsis; white-space: nowrap; }
+.catalogItem small { color: #9eb0bd; font-size: .68rem; }
+.catalogEmpty { grid-column: 1 / -1; padding: 15px 4px; }
+.slotEditControls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-left: 1px solid #344552;
+  background: #151f27;
+}
+.slotEditControls h3 { margin: 0; }
+.selectedItemPreview {
+  display: flex;
+  min-height: 65px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid #344552;
+  border-radius: 7px;
+  background: #202f39;
+  font-size: .82rem;
+  overflow-wrap: anywhere;
+}
+.selectedItemIcon { display: grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center; }
+.selectedItemIcon .inventoryItemIcon { width: 40px; height: 40px; }
+.slotEditControls #useManualItemBtn { padding: 7px; }
+.errorText { min-height: 1.25em; margin: -4px 0 0; color: #ff9a9a; font-size: .8rem; }
+.slotDialogActions { border-top: 1px solid #344552; border-bottom: 0; }
+.slotDialogActions .danger { background: #633d42; border-color: #875259; }
+.slotDialogActions .danger:hover:not(:disabled) { background: #815057; }
+.actionSpacer { flex: 1; }
+
+.moderation h3 { margin-bottom: 12px; }
+.banToggle { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; color: #f0c4c4; }
+.banToggle input { accent-color: #cf5962; }
+.deleteSection {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #553b40;
+}
+.deleteSection h4 { margin: 0 0 6px; color: #f0c4c4; }
+.deleteSection .hint { margin-bottom: 10px; line-height: 1.4; }
+.purgeDaysLabel { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-bottom: 9px; color: #c4d2dc; font-size: .88rem; }
+#guestPurgeDays { width: 96px; min-height: 36px; padding: 6px 8px; }
+.purgePreviewRow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.purgePreviewRow .hint { flex: 1 1 190px; }
+.purgePreviewRow button { padding: 7px 9px; font-size: .82rem; }
+.deleteAccountButton {
+  background: #873e46;
+  border-color: #ad5962;
+}
+.deleteAccountButton:hover:not(:disabled) { background: #a74d57; }
+
+.deleteDialog {
+  width: min(520px, calc(100vw - 28px));
+  max-width: 520px;
+  padding: 0;
+  border: 1px solid #755057;
+  border-radius: 12px;
+  background: #192630;
+  color: #e8eef5;
+  box-shadow: 0 18px 70px rgba(0, 0, 0, .6);
+}
+.deleteDialog::backdrop { background: rgba(3, 8, 12, .78); backdrop-filter: blur(2px); }
+#deleteForm, #guestPurgeForm { margin: 0; }
+.deleteDialogHeader, .deleteDialogActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 18px;
+}
+.deleteDialogHeader { border-bottom: 1px solid #49373c; }
+.deleteDialogHeader h2 { margin: 0 0 5px; font-size: 1.1rem; }
+.deleteDialogHeader .hint { line-height: 1.4; }
+.deleteDialogBody { display: grid; gap: 9px; padding: 16px 18px; }
+.deleteDialogBody > p:first-child { margin: 0; }
+.deleteDialogBody label { color: #c4d2dc; font-size: .88rem; }
+.deleteDialogBody input { min-height: 40px; padding: 7px 9px; }
+.deleteDialogBody .errorText { margin: 0; }
+.deleteDialogActions { justify-content: flex-end; border-top: 1px solid #49373c; }
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid #344552;
+  padding-top: 16px;
+}
+
+[hidden] { display: none !important; }
+
+@media (max-width: 740px) {
+  .columns { grid-template-columns: 1fr; }
+  #profileSelect { min-height: 180px; }
+  .slotDialogBody { grid-template-columns: minmax(0, 1fr) 215px; }
+}
+
+@media (max-width: 480px) {
+  .formGrid { grid-template-columns: 1fr; }
+  .slotDialogBody { display: flex; flex-direction: column; overflow-y: auto; }
+  .itemPicker { padding: 12px; }
+  .itemCatalogGrid { max-height: 260px; }
+  .pickerFilters { grid-template-columns: 1fr; }
+  .slotEditControls { border-top: 1px solid #344552; border-left: 0; }
+  .slotDialogActions { flex-wrap: wrap; padding: 12px; }
+}

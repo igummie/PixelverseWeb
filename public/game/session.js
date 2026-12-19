@@ -41,6 +41,9 @@ export function loadAuthSession() {
     if (!user || typeof user.username !== "string") {
       return null;
     }
+    if (!user.profileType) {
+      user.profileType = getProfileTypeFromToken(token);
+    }
 
     return { token, user };
   } catch {
@@ -48,9 +51,27 @@ export function loadAuthSession() {
   }
 }
 
+function getProfileTypeFromToken(token) {
+  try {
+    const payloadPart = token.split(".")[1];
+    if (!payloadPart) return null;
+    const base64 = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "=")));
+    if (payload.sboxSteamId) return "sbox";
+    if (payload.guestProfileId) return "guest";
+    if (Number(payload.sub) > 0) return "user";
+  } catch {
+  }
+  return null;
+}
+
 export function isGuestUser(user) {
   if (!user) {
     return false;
+  }
+
+  if (["user", "guest", "sbox"].includes(user.profileType)) {
+    return user.profileType === "guest";
   }
 
   const id = Number(user.id);

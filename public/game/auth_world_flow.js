@@ -287,7 +287,15 @@ export function createAuthWorldFlowController({ state, elements, callbacks }) {
     loadWorldList();
   }
 
-  function logout() {
+  async function logout() {
+    let logoutError = null;
+    try {
+      await requestJson("/api/auth/logout", { method: "POST" });
+    } catch (error) {
+      logoutError = error;
+      console.error("Could not clear the server auth session", error);
+    }
+
     leaveWorld();
     setPauseMenuOpen(false);
     state.chatLogLines = [];
@@ -303,7 +311,9 @@ export function createAuthWorldFlowController({ state, elements, callbacks }) {
     } catch {}
     usernameInput.value = "";
     passwordInput.value = "";
-    loginError.textContent = "";
+    loginError.textContent = logoutError
+      ? `Signed out locally, but the server session could not be cleared: ${logoutError.message}`
+      : "";
     worldError.textContent = "";
     showScreen("main");
   }

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 from contextlib import asynccontextmanager
 import hashlib
 import hmac
@@ -32,6 +33,13 @@ from modules.player_data import (
     get_db,
     get_guest_profile_gems,
     get_guest_profile_inventory,
+    get_sbox_profile_gems,
+    get_sbox_profile_inventory,
+    get_sbox_profile_inventory_slots,
+    get_profile_access,
+    set_sbox_profile_inventory_slots,
+    set_sbox_profile_gems,
+    set_sbox_profile_inventory,
     set_guest_profile_inventory_slots,
     get_guest_profile_inventory_slots,
     get_or_create_guest_profile,
@@ -40,6 +48,9 @@ from modules.player_data import (
     get_user_inventory_slots,
     get_news_seen_revision,
     get_or_create_sbox_profile,
+    record_guest_login,
+    record_sbox_login,
+    record_user_login,
     set_user_inventory_slots,
     hash_password,
     initialize_db,
@@ -48,7 +59,11 @@ from modules.player_data import (
     normalize_inventory,
     normalize_item_type,
     normalize_name,
+    parse_inventory_key,
+    parse_inventory_json,
+    PERMISSION_LEVELS,
     parse_token,
+    serialize_inventory_json,
     set_guest_profile_gems,
     set_guest_profile_inventory,
     set_user_gems,
@@ -99,7 +114,7 @@ from modules.world_utils import (
     apply_tile_hit,
     collect_expired_tile_damage,
 )
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool, StrictInt
 
 WORLD_WIDTH = 120
 WORLD_HEIGHT = 70
@@ -145,9 +160,11 @@ EVENTS_PATH = PUBLIC_DIR / "data" / "events.json"
 NEWS_PATH = PUBLIC_DIR / "data" / "news.json"
 SPLICES_PATH = PUBLIC_DIR / "data" / "splices.json"
 DEV_TOOLS_PIN = os.getenv("PIXELVERSE_DEV_PIN", "2468").strip()
+USER_DELETE_PIN = os.getenv("PIXELVERSE_USER_DELETE_PIN", "0000").strip()
 DEV_TOOLS_SESSION_SECRET = os.getenv("PIXELVERSE_DEV_SESSION_SECRET", secrets.token_hex(32)).encode("utf-8")
 DEV_TOOLS_SESSION_COOKIE = "pixelverse_dev_tools"
 DEV_TOOLS_SESSION_SECONDS = 60 * 60
+AUTH_SESSION_COOKIE = "pixelverse_auth"
 EDITOR_PAGE_NAMES = {
     "atlas-editor.html",
     "event-editor.html",
@@ -157,6 +174,8 @@ EDITOR_PAGE_NAMES = {
     "splice-editor.html",
     "texture47-editor.html",
     "weather-editor.html",
+    "user-editor.html",
+    "world-editor.html",
 }
 
 # configure world_utils shared constants and paths
@@ -508,6 +527,51 @@ class DevToolsPinBody(BaseModel):
     pin: str = Field(min_length=1, max_length=32)
 
 
+class WorldEditorEntityChangeBody(BaseModel):
+    action: str
+    entityType: str
+    id: str | None = None
+    x: float | None = None
+    y: float | None = None
+    itemId: int | None = Field(default=None, ge=0, le=1_000_000)
+    itemType: str = Field(default="seed", max_length=16)
+    value: int | None = Field(default=None, ge=1, le=10_000)
+
+
+class WorldEditorDoorBody(BaseModel):
+    x: int = Field(ge=0, le=511)
+    y: int = Field(ge=0, le=511)
+
+
+class SaveWorldEditorBody(BaseModel):
+    name: str = Field(min_length=1, max_length=24)
+    width: int = Field(ge=1, le=512)
+    height: int = Field(ge=1, le=512)
+    foreground: list[int]
+    background: list[int]
+    door: WorldEditorDoorBody | None = None
+    entityChanges: list[WorldEditorEntityChangeBody] = Field(default_factory=list, max_length=10_000)
+
+
+class UserEditorSaveBody(BaseModel):
+    permissionLevel: str | None = None
+    nameColor: str | None = None
+    gems: StrictInt | None = Field(default=None, ge=0, le=1_000_000_000)
+    inventorySlots: StrictInt | None = Field(default=None, ge=1, le=1000)
+    inventory: dict[str, StrictInt] | None = None
+    isBanned: StrictBool | None = None
+
+
+class UserEditorDeleteBody(BaseModel):
+    pin: str = Field(min_length=1, max_length=32)
+
+
+class PurgeGuestProfilesBody(BaseModel):
+    inactiveDays: StrictInt = Field(ge=1, le=36500)
+    expectedCount: StrictInt = Field(ge=0, le=10_000_000)
+    pin: str = Field(min_length=1, max_length=32)
+
+
 def make_dev_tools_session(expires_at: int) -> str:
     payload = str(expires_at)
     signature = hmac.new(DEV_TOOLS_SESSION_SECRET, payload.encode("utf-8"), hashlib.sha256).hexdigest()
@@ -528,6 +592,122 @@ def has_dev_tools_access(request: Request) -> bool:
     return hmac.compare_digest(raw_session, expected)
 
 
+def get_token_profile(auth_user: dict[str, Any]) -> tuple[str, int] | None:
+    try:
+        user_id = int(auth_user.get("sub", 0))
+    except (TypeError, ValueError):
+        return None
+    if user_id > 0:
+        return "user", user_id
+    if auth_user.get("sboxSteamId"):
+        try:
+            sbox_profile_id = int(auth_user.get("sboxProfileId") or auth_user.get("guestProfileId", 0))
+        except (TypeError, ValueError):
+            return None
+        return ("sbox", sbox_profile_id) if sbox_profile_id > 0 else None
+    try:
+        guest_profile_id = int(auth_user.get("guestProfileId", 0))
+    except (TypeError, ValueError):
+        return None
+    return ("guest", guest_profile_id) if guest_profile_id > 0 else None
+
+
+def get_request_profile_access(request: Request) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    auth_user = parse_token(request.cookies.get(AUTH_SESSION_COOKIE, ""))
+    if not auth_user:
+        return None
+    identity = get_token_profile(auth_user)
+    if not identity:
+        return None
+    profile_access = get_profile_access(*identity)
+    if not profile_access or profile_access["is_banned"]:
+        return None
+    return auth_user, {**profile_access, "profile_type": identity[0], "profile_id": identity[1]}
+
+
+def get_editor_actor(request: Request) -> dict[str, Any]:
+    if has_dev_tools_access(request):
+        return {"permission_level": "Owner", "profile_type": None, "profile_id": None}
+
+    profile = get_request_profile_access(request)
+    if not profile:
+        raise HTTPException(status_code=401, detail="A signed-in editor account is required")
+    return profile[1]
+
+
+def permission_rank(permission_level: str) -> int:
+    try:
+        return PERMISSION_LEVELS.index(permission_level)
+    except ValueError:
+        return 0
+
+
+def require_owner_editor_actor(request: Request) -> dict[str, Any]:
+    actor = get_editor_actor(request)
+    if permission_rank(actor["permission_level"]) < permission_rank("Owner"):
+        raise HTTPException(status_code=403, detail="Only Owners may perform this action")
+    return actor
+
+
+def valid_user_delete_pin(pin: str) -> bool:
+    submitted_pin = pin.strip()
+    return bool(
+        USER_DELETE_PIN
+        and submitted_pin
+        and hmac.compare_digest(submitted_pin, USER_DELETE_PIN)
+    )
+
+
+def regular_guest_purge_candidates(inactive_days: int, *, now: int | None = None) -> tuple[int, list[int]]:
+    current_time = int(time.time()) if now is None else int(now)
+    cutoff = current_time - inactive_days * 24 * 60 * 60
+    with get_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT gp.id
+            FROM guest_profiles gp
+            WHERE COALESCE(
+                NULLIF(gp.last_login_at, 0),
+                NULLIF(gp.last_connected_at, 0),
+                gp.created_at
+            ) <= ?
+              AND COALESCE(gp.permission_level, 'Player') != 'Owner'
+            ORDER BY gp.id
+            """,
+            (cutoff,),
+        ).fetchall()
+    online_guest_ids: set[int] = set()
+    for client in clients.values():
+        if client.get("profile_type") != "guest":
+            continue
+        try:
+            online_guest_ids.add(int(client.get("profile_id") or 0))
+        except (TypeError, ValueError):
+            continue
+    eligible_ids = [int(row["id"]) for row in rows if int(row["id"]) not in online_guest_ids]
+    return cutoff, eligible_ids
+
+
+def set_auth_session_cookie(response: Response, request: Request, token: str) -> None:
+    response.set_cookie(
+        AUTH_SESSION_COOKIE,
+        token,
+        max_age=7 * 24 * 60 * 60,
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="lax",
+        path="/",
+    )
+
+
+def ensure_auth_profile_not_banned(auth_user: dict[str, Any]) -> dict[str, Any]:
+    identity = get_token_profile(auth_user)
+    profile_access = get_profile_access(*identity) if identity else None
+    if not profile_access:
+        raise HTTPException(status_code=401, detail="Invalid profile")
+    if profile_access["is_banned"]:
+        raise HTTPException(status_code=403, detail="This account is banned")
+    return profile_access
 
 
 @asynccontextmanager
@@ -595,9 +775,15 @@ async def protect_dev_tools(request: Request, call_next):
     is_editor_page = path in EDITOR_PAGE_NAMES
     is_editor_api = path.startswith("api/tools/") and path != "api/tools/dev-access"
     if (is_editor_page or is_editor_api) and not has_dev_tools_access(request):
-        if is_editor_page:
-            return RedirectResponse(f"/?devTools=1&returnTo=/{path}", status_code=303)
-        return JSONResponse({"detail": "Developer tools PIN required"}, status_code=401)
+        is_user_editor = path == "user-editor.html" or path.startswith("api/tools/users")
+        required_level = "Mod" if is_user_editor else "Admin"
+        profile = get_request_profile_access(request)
+        actual_level = profile[1]["permission_level"] if profile else ""
+        if permission_rank(actual_level) < permission_rank(required_level):
+            if is_editor_page:
+                return RedirectResponse(f"/?devTools=1&returnTo=/{path}", status_code=303)
+            status_code = 401 if not profile else 403
+            return JSONResponse({"detail": "Insufficient permission for developer tools"}, status_code=status_code)
     return await call_next(request)
 
 
@@ -631,6 +817,579 @@ register_editor_routes(
     load_weather_payload=load_weather_payload,
     refresh_block_definitions_if_changed=refresh_block_definitions_if_changed,
 )
+
+
+def user_editor_profile_payload(row: Any, profile_type: str, *, detailed: bool) -> dict[str, Any]:
+    permission_level = str(row["permission_level"] or "Player")
+    if permission_level not in PERMISSION_LEVELS:
+        permission_level = "Player"
+    account_type = {"user": "registered", "guest": "guest", "sbox": "s&box"}[profile_type]
+    result: dict[str, Any] = {
+        "id": int(row["id"]),
+        "profileType": profile_type,
+        "accountType": account_type,
+        "username": str(row["username"]),
+        "lastLoginAt": int(row["last_login_at"] or 0) or None,
+        "permissionLevel": permission_level,
+        "isBanned": bool(row["is_banned"]),
+        "online": any(
+            client.get("world_name")
+            and client.get("profile_type") == profile_type
+            and int(client.get("profile_id") or 0) == int(row["id"])
+            for client in clients.values()
+        ),
+    }
+    if detailed:
+        name_color = str(row["name_color"] or "#FFFFFF")
+        result.update({
+            "nameColor": name_color if re.fullmatch(r"#[0-9a-fA-F]{6}", name_color) else "#FFFFFF",
+            "gems": max(0, int(row["gems"] or 0)),
+            "inventorySlots": max(1, int(row["inventory_slots"] or 20)),
+            "inventory": inventory_to_client_payload(parse_inventory_json(row["inventory_json"])),
+        })
+    return result
+
+
+def load_user_editor_profile(profile_type: str, profile_id: int) -> Any:
+    if profile_type == "user":
+        sql = "SELECT id, username, gems, inventory_json, inventory_slots, permission_level, name_color, is_banned, last_login_at FROM users WHERE id = ?"
+    elif profile_type == "guest":
+        sql = """
+            SELECT id, username, gems, inventory_json, inventory_slots,
+                   permission_level, name_color, is_banned, last_login_at
+            FROM guest_profiles WHERE id = ?
+        """
+    elif profile_type == "sbox":
+        sql = """
+            SELECT id, username, gems, inventory_json, inventory_slots,
+                   permission_level, name_color, is_banned, last_login_at
+            FROM sbox_profiles WHERE id = ?
+        """
+    else:
+        raise HTTPException(status_code=404, detail="Profile not found")
+
+    with get_db() as conn:
+        row = conn.execute(sql, (profile_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    return row
+
+
+@app.get("/api/tools/users")
+def get_user_editor_profiles(request: Request) -> dict[str, Any]:
+    actor = get_editor_actor(request)
+    detailed = permission_rank(actor["permission_level"]) >= permission_rank("Admin")
+    with get_db() as conn:
+        users = conn.execute(
+            "SELECT id, username, gems, inventory_json, inventory_slots, permission_level, name_color, is_banned, last_login_at FROM users ORDER BY username COLLATE NOCASE"
+        ).fetchall()
+        guests = conn.execute(
+            """
+            SELECT id, username, gems, inventory_json, inventory_slots,
+                   permission_level, name_color, is_banned, last_login_at
+            FROM guest_profiles ORDER BY username COLLATE NOCASE
+            """
+        ).fetchall()
+        sbox_profiles = conn.execute(
+            """
+            SELECT id, username, gems, inventory_json, inventory_slots,
+                   permission_level, name_color, is_banned, last_login_at
+            FROM sbox_profiles ORDER BY username COLLATE NOCASE
+            """
+        ).fetchall()
+
+    profiles = [
+        user_editor_profile_payload(row, "user", detailed=detailed) for row in users
+    ] + [
+        user_editor_profile_payload(row, "guest", detailed=detailed) for row in guests
+    ] + [
+        user_editor_profile_payload(row, "sbox", detailed=detailed) for row in sbox_profiles
+    ]
+    profiles.sort(key=lambda profile: (profile["username"].casefold(), profile["profileType"], profile["id"]))
+    return {
+        "profiles": profiles,
+        "permissionLevels": list(PERMISSION_LEVELS),
+        "actorPermissionLevel": actor["permission_level"],
+        "actorProfileType": actor.get("profile_type"),
+        "actorProfileId": actor.get("profile_id"),
+        "canEditProfileData": detailed,
+    }
+
+
+@app.put("/api/tools/users/{profile_type}/{profile_id}")
+async def save_user_editor_profile(
+    profile_type: str,
+    profile_id: int,
+    payload: UserEditorSaveBody,
+    request: Request,
+) -> dict[str, Any]:
+    actor = get_editor_actor(request)
+    actor_rank = permission_rank(actor["permission_level"])
+    if profile_id <= 0:
+        raise HTTPException(status_code=404, detail="Profile not found")
+
+    row = load_user_editor_profile(profile_type, profile_id)
+    target_role = str(row["permission_level"] or "Player")
+    if target_role not in PERMISSION_LEVELS:
+        target_role = "Player"
+    target_rank = permission_rank(target_role)
+    if (
+        (actor_rank == permission_rank("Mod") and target_rank >= permission_rank("Mod"))
+        or (actor_rank == permission_rank("Admin") and target_rank >= permission_rank("Owner"))
+    ):
+        raise HTTPException(status_code=403, detail="You cannot modify a profile at or above your permission level")
+    if actor_rank == permission_rank("Mod"):
+        if any(value is not None for value in (
+            payload.permissionLevel,
+            payload.nameColor,
+            payload.gems,
+            payload.inventorySlots,
+            payload.inventory,
+        )):
+            raise HTTPException(status_code=403, detail="Mods may only change ban status")
+    elif actor_rank < permission_rank("Admin"):
+        raise HTTPException(status_code=403, detail="Insufficient permission")
+
+    updates: dict[str, Any] = {}
+    if payload.permissionLevel is not None:
+        if payload.permissionLevel not in PERMISSION_LEVELS:
+            raise HTTPException(status_code=400, detail="Invalid permission level")
+        if permission_rank(payload.permissionLevel) > actor_rank:
+            raise HTTPException(status_code=403, detail="You cannot grant a permission level above your own")
+        updates["permission_level"] = payload.permissionLevel
+    if payload.nameColor is not None:
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", payload.nameColor):
+            raise HTTPException(status_code=400, detail="Name color must be a six-digit hex color")
+        updates["name_color"] = payload.nameColor.upper()
+    if payload.gems is not None:
+        updates["gems"] = payload.gems
+    if payload.inventorySlots is not None:
+        updates["inventory_slots"] = payload.inventorySlots
+    if payload.inventory is not None:
+        normalized_inventory: dict[str, int] = {}
+        for key, count in payload.inventory.items():
+            if not parse_inventory_key(key) or isinstance(count, bool) or count < 0 or count > 1_000_000_000:
+                raise HTTPException(status_code=400, detail="Inventory contains an invalid item or count")
+            if count > 0:
+                normalized_inventory[key] = count
+        updates["inventory_json"] = serialize_inventory_json(normalized_inventory)
+    if payload.isBanned is not None:
+        updates["is_banned"] = int(payload.isBanned)
+    if not updates:
+        raise HTTPException(status_code=400, detail="No profile changes were provided")
+
+    if profile_type not in {"user", "guest", "sbox"}:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    table = {"user": "users", "guest": "guest_profiles", "sbox": "sbox_profiles"}[profile_type]
+    assignments = ", ".join(f"{column} = ?" for column in updates)
+    with get_db() as conn:
+        conn.execute(
+            f"UPDATE {table} SET {assignments} WHERE id = ?",
+            (*updates.values(), profile_id),
+        )
+
+    updated_row = load_user_editor_profile(profile_type, profile_id)
+    inventory = parse_inventory_json(updated_row["inventory_json"])
+    for client in list(clients.values()):
+        if client.get("profile_type") != profile_type or int(client.get("profile_id") or 0) != profile_id:
+            continue
+        world = world_cache.get(str(client.get("world_name") or ""))
+        player = world.get("players", {}).get(client["id"]) if world else None
+        if player:
+            player.update({
+                "permission_level": str(updated_row["permission_level"] or "Player"),
+                "name_color": str(updated_row["name_color"] or "#FFFFFF"),
+                "gems": int(updated_row["gems"] or 0),
+                "inventory_slots": int(updated_row["inventory_slots"] or 20),
+                "inventory": inventory,
+            })
+            await ws_send(client["ws"], {
+                "type": "gems_update",
+                "gems": player["gems"],
+            })
+            await ws_send(client["ws"], {
+                "type": "inventory_update",
+                "inventory": inventory_to_client_payload(inventory),
+            })
+            await ws_send(client["ws"], {
+                "type": "inventory_slots",
+                "inventorySlots": player["inventory_slots"],
+            })
+            if world:
+                await broadcast_to_world(
+                    world,
+                    {
+                        "type": "player_profile_updated",
+                        "id": client["id"],
+                        "username": str(updated_row["username"]),
+                        "nameColor": player["name_color"],
+                        "permissionLevel": player["permission_level"],
+                    },
+                )
+        if bool(updated_row["is_banned"]):
+            await leave_world(client, world_cache)
+            await client["ws"].close(code=4003, reason="Account banned")
+
+    return {
+        "ok": True,
+        "profile": user_editor_profile_payload(updated_row, profile_type, detailed=actor_rank >= permission_rank("Admin")),
+    }
+
+
+@app.delete("/api/tools/users/{profile_type}/{profile_id}")
+async def delete_user_editor_profile(
+    profile_type: str,
+    profile_id: int,
+    payload: UserEditorDeleteBody,
+    request: Request,
+) -> dict[str, Any]:
+    actor = require_owner_editor_actor(request)
+    if not valid_user_delete_pin(payload.pin):
+        raise HTTPException(status_code=403, detail="Incorrect deletion PIN")
+    if profile_id <= 0:
+        raise HTTPException(status_code=404, detail="Profile not found")
+
+    row = load_user_editor_profile(profile_type, profile_id)
+    target_role = str(row["permission_level"] or "Player")
+    if target_role == "Owner":
+        raise HTTPException(status_code=403, detail="Owner profiles cannot be deleted")
+    if actor.get("profile_type") == profile_type and int(actor.get("profile_id") or 0) == profile_id:
+        raise HTTPException(status_code=403, detail="You cannot delete the account currently signed in")
+
+    with get_db() as conn:
+        table = {"user": "users", "guest": "guest_profiles", "sbox": "sbox_profiles"}[profile_type]
+        deleted = conn.execute(
+            f"DELETE FROM {table} WHERE id = ? AND COALESCE(permission_level, 'Player') != 'Owner'",
+            (profile_id,),
+        )
+        if deleted.rowcount != 1:
+            raise HTTPException(status_code=403, detail="Owner profiles cannot be deleted")
+
+    for client in list(clients.values()):
+        if client.get("profile_type") != profile_type or int(client.get("profile_id") or 0) != profile_id:
+            continue
+        await leave_world(client, world_cache)
+        await client["ws"].close(code=4004, reason="Account deleted")
+
+    return {"ok": True, "deleted": True}
+
+
+@app.get("/api/tools/users/guest-purge-preview")
+def preview_inactive_guest_purge(request: Request, inactiveDays: int = 30) -> dict[str, Any]:
+    require_owner_editor_actor(request)
+    if inactiveDays < 1 or inactiveDays > 36500:
+        raise HTTPException(status_code=422, detail="Inactive days must be between 1 and 36,500")
+    cutoff, eligible_ids = regular_guest_purge_candidates(inactiveDays)
+    return {
+        "inactiveDays": inactiveDays,
+        "eligibleCount": len(eligible_ids),
+        "cutoffAt": cutoff,
+    }
+
+
+@app.post("/api/tools/users/purge-guests")
+def purge_inactive_guest_profiles(
+    payload: PurgeGuestProfilesBody,
+    request: Request,
+) -> dict[str, Any]:
+    require_owner_editor_actor(request)
+    if not valid_user_delete_pin(payload.pin):
+        raise HTTPException(status_code=403, detail="Incorrect deletion PIN")
+
+    cutoff, eligible_ids = regular_guest_purge_candidates(payload.inactiveDays)
+    if len(eligible_ids) != payload.expectedCount:
+        raise HTTPException(status_code=409, detail="Eligible guest count changed; refresh the preview before purging")
+    deleted_count = 0
+    with get_db() as conn:
+        for profile_id in eligible_ids:
+            deleted = conn.execute(
+                """
+                DELETE FROM guest_profiles
+                WHERE id = ?
+                  AND COALESCE(
+                      NULLIF(last_login_at, 0),
+                      NULLIF(last_connected_at, 0),
+                      created_at
+                  ) <= ?
+                  AND COALESCE(permission_level, 'Player') != 'Owner'
+                """,
+                (profile_id, cutoff),
+            )
+            deleted_count += deleted.rowcount
+
+    return {
+        "ok": True,
+        "deletedCount": deleted_count,
+        "inactiveDays": payload.inactiveDays,
+    }
+
+
+@app.post("/api/tools/users/{profile_type}/{profile_id}/kick")
+async def kick_user_editor_profile(profile_type: str, profile_id: int, request: Request) -> dict[str, Any]:
+    actor = get_editor_actor(request)
+    row = load_user_editor_profile(profile_type, profile_id)
+    target_role = str(row["permission_level"] or "Player")
+    actor_rank = permission_rank(actor["permission_level"])
+    target_rank = permission_rank(target_role)
+    if (
+        (actor_rank == permission_rank("Mod") and target_rank >= permission_rank("Mod"))
+        or (actor_rank == permission_rank("Admin") and target_rank >= permission_rank("Owner"))
+    ):
+        raise HTTPException(status_code=403, detail="You cannot kick a profile at or above your permission level")
+
+    kicked = False
+    for client in list(clients.values()):
+        if (
+            client.get("world_name")
+            and client.get("profile_type") == profile_type
+            and int(client.get("profile_id") or 0) == profile_id
+        ):
+            await leave_world(client, world_cache)
+            await client["ws"].close(code=4002, reason="Removed by a moderator")
+            kicked = True
+    return {"ok": True, "kicked": kicked}
+
+
+@app.get("/api/tools/worlds/editor-list")
+def get_world_editor_list() -> dict[str, Any]:
+    with get_db() as conn:
+        rows = conn.execute("SELECT name FROM worlds ORDER BY name ASC").fetchall()
+    names = {str(row["name"]) for row in rows}
+    names.update(world_cache.keys())
+    return {"worlds": sorted(names)}
+
+
+@app.get("/api/tools/worlds/editor-data")
+def get_world_editor_data(name: str) -> dict[str, Any]:
+    world_name = normalize_name(name)
+    if not world_name or len(world_name) > 24:
+        raise HTTPException(status_code=400, detail="World name must be 1-24 characters")
+
+    if world_name not in world_cache:
+        with get_db() as conn:
+            row = conn.execute("SELECT 1 FROM worlds WHERE name = ?", (world_name,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="World not found")
+
+    world = get_world(world_name)
+    block_payload = load_blocks_payload()
+    seeds_payload = load_seeds_payload()
+    atlases = []
+    seen_atlas_ids = set()
+    for atlas_list in (block_payload.get("atlases", []), seeds_payload.get("atlases", [])):
+        if not isinstance(atlas_list, list):
+            continue
+        for atlas in atlas_list:
+            if not isinstance(atlas, dict) or atlas.get("ATLAS_ID") is None:
+                continue
+            atlas_key = str(atlas["ATLAS_ID"]).strip().lower()
+            if not atlas_key or atlas_key in seen_atlas_ids:
+                continue
+            seen_atlas_ids.add(atlas_key)
+            atlases.append(atlas)
+    return {
+        "world": {
+            "name": world["name"],
+            "width": world["width"],
+            "height": world["height"],
+            "foreground": world["foreground"],
+            "background": world["background"],
+            "door": sanitize_door(world.get("door"), world["width"], world["height"]),
+        },
+        "atlases": atlases,
+        "blocks": block_payload.get("blocks", []),
+        "seeds": seeds_payload.get("seeds", []),
+        "gemDrops": serialize_gem_drops(world),
+        "itemDrops": serialize_seed_drops(world),
+        "plantedTrees": serialize_planted_trees(world),
+        "serverTimeMs": int(time.time() * 1000),
+    }
+
+
+@app.post("/api/tools/worlds/save")
+async def save_world_editor_data(payload: SaveWorldEditorBody) -> dict[str, Any]:
+    world_name = normalize_name(payload.name)
+    if not world_name:
+        raise HTTPException(status_code=400, detail="World name is required")
+    cell_count = payload.width * payload.height
+    if cell_count > 250_000:
+        raise HTTPException(status_code=400, detail="World size cannot exceed 250,000 tiles")
+    if len(payload.foreground) != cell_count or len(payload.background) != cell_count:
+        raise HTTPException(status_code=400, detail="Tile layers must match the world dimensions")
+    if any(tile_id < 0 for tile_id in payload.foreground + payload.background):
+        raise HTTPException(status_code=400, detail="Block IDs cannot be negative")
+    if payload.door and (payload.door.x >= payload.width or payload.door.y >= payload.height):
+        raise HTTPException(status_code=400, detail="Door position must be inside the world")
+
+    world = world_cache.get(world_name)
+    if world is None:
+        with get_db() as conn:
+            row = conn.execute("SELECT 1 FROM worlds WHERE name = ?", (world_name,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="World not found")
+        world = get_world(world_name)
+
+    updated_world = copy.deepcopy(world)
+    updated_world["width"] = payload.width
+    updated_world["height"] = payload.height
+    updated_world["foreground"] = payload.foreground
+    updated_world["background"] = payload.background
+    previous_door = sanitize_door(world.get("door"), world["width"], world["height"])
+    updated_world["door"] = sanitize_door(
+        {"x": payload.door.x, "y": payload.door.y} if payload.door else world.get("door"),
+        payload.width,
+        payload.height,
+    )
+    updated_world["tile_damage"] = {}
+    updated_world["players"] = {
+        client_id: {
+            **player,
+            "x": max(0.0, min(float(payload.width - 1), float(player.get("x", 0)))),
+            "y": max(0.0, min(float(payload.height - 1), float(player.get("y", 0)))),
+        }
+        for client_id, player in world.get("players", {}).items()
+    }
+
+    enforce_bedrock_under_door(updated_world, previous_door=previous_door)
+
+    entity_events: list[dict[str, Any]] = []
+    for change in payload.entityChanges:
+        entity_events.extend(apply_world_editor_entity_change(updated_world, change))
+
+    await asyncio.to_thread(world_utils.save_world, updated_world)
+    world_cache[world_name] = updated_world
+
+    await broadcast_to_world(
+        updated_world,
+        {
+            "type": "world_editor_updated",
+            "width": updated_world["width"],
+            "height": updated_world["height"],
+            "foreground": updated_world["foreground"],
+            "background": updated_world["background"],
+            "door": updated_world["door"],
+            "players": [
+                {"id": player["id"], "username": player["username"], "x": player["x"], "y": player["y"]}
+                for player in updated_world["players"].values()
+            ],
+        },
+    )
+    for event in entity_events:
+        await broadcast_to_world(updated_world, event)
+    return {
+        "ok": True,
+        "name": world_name,
+        "width": payload.width,
+        "height": payload.height,
+        "door": updated_world["door"],
+        "gemDrops": serialize_gem_drops(updated_world),
+        "itemDrops": serialize_seed_drops(updated_world),
+        "plantedTrees": serialize_planted_trees(updated_world),
+        "serverTimeMs": int(time.time() * 1000),
+    }
+
+
+def apply_world_editor_entity_change(
+    world: dict[str, Any],
+    change: WorldEditorEntityChangeBody,
+) -> list[dict[str, Any]]:
+    action = change.action.strip().lower()
+    entity_type = change.entityType.strip().lower()
+    if action not in {"add", "erase"} or entity_type not in {"tree", "item", "gem"}:
+        raise HTTPException(status_code=400, detail="Unsupported world entity action")
+
+    events: list[dict[str, Any]] = []
+    if action == "erase":
+        entity_id = str(change.id or "").strip()
+        if not entity_id:
+            raise HTTPException(status_code=400, detail="An entity ID is required to erase")
+        if entity_type == "tree":
+            trees = world_utils.ensure_world_tree_state(world)
+            tree_key = next(
+                (
+                    key
+                    for key, tree in trees.items()
+                    if isinstance(tree, dict) and str(tree.get("id", "")) == entity_id
+                ),
+                None,
+            )
+            if tree_key is None:
+                raise HTTPException(status_code=404, detail="Tree not found")
+            tree = trees.pop(tree_key)
+            events.append({"type": "tree_removed", "id": entity_id, "x": int(tree["x"]), "y": int(tree["y"])})
+        elif entity_type == "item":
+            items = world_utils.ensure_world_seed_state(world)
+            if entity_id not in items:
+                raise HTTPException(status_code=404, detail="Dropped item not found")
+            items.pop(entity_id)
+            events.append({"type": "seed_drop_remove", "id": entity_id})
+        else:
+            gems = world_utils.ensure_world_gem_state(world)
+            if entity_id not in gems:
+                raise HTTPException(status_code=404, detail="Gem drop not found")
+            gems.pop(entity_id)
+            events.append({"type": "gem_drop_remove", "id": entity_id})
+    else:
+        if change.x is None or change.y is None or not (
+            0 <= change.x < int(world["width"]) and 0 <= change.y < int(world["height"])
+        ):
+            raise HTTPException(status_code=400, detail="Entity position must be inside the world")
+        tile_x = int(change.x)
+        tile_y = int(change.y)
+        if entity_type == "tree":
+            if change.itemId is None:
+                raise HTTPException(status_code=400, detail="Choose a tree seed")
+            seed = world_utils.get_item_definition(change.itemId, "seed")
+            if not isinstance(seed, dict) or not isinstance(seed.get("TREE"), dict):
+                raise HTTPException(status_code=400, detail="The selected seed does not grow a tree")
+            if world_utils.get_planted_tree_at(world, tile_x, tile_y):
+                raise HTTPException(status_code=409, detail="A tree already occupies that tile")
+            tree = place_planted_tree(world, tile_x, tile_y, change.itemId, int(time.time() * 1000))
+            if tree is None:
+                raise HTTPException(status_code=400, detail="Could not plant that tree")
+            tree_data = next(
+                entry for entry in serialize_planted_trees(world) if entry["id"] == tree["id"]
+            )
+            events.append({"type": "tree_planted", "tree": tree_data, "serverTimeMs": int(time.time() * 1000)})
+        elif entity_type == "item":
+            if change.itemId is None:
+                raise HTTPException(status_code=400, detail="Choose an item ID")
+            item_type = normalize_item_type(change.itemType)
+            drop = world_utils.spawn_item_drop_center(
+                world,
+                tile_x,
+                tile_y,
+                change.itemId,
+                item_type=item_type,
+                allow_tile_stack=True,
+            )
+            if drop is None:
+                raise HTTPException(status_code=400, detail="Could not create that dropped item")
+            drop_data = next(
+                entry for entry in serialize_seed_drops(world) if entry["id"] == drop["id"]
+            )
+            events.append({"type": "seed_drop_spawn", "drop": drop_data})
+        else:
+            if change.value is None:
+                raise HTTPException(status_code=400, detail="Choose a gem value")
+            drops = world_utils.spawn_gem_drops(world, tile_x, tile_y, change.value)
+            if not drops:
+                raise HTTPException(status_code=400, detail="Could not create gem drops")
+            events.extend(
+                {
+                    "type": "gem_drop_spawn",
+                    "drop": {
+                        "id": str(drop["id"]),
+                        "x": float(drop["x"]),
+                        "y": float(drop["y"]),
+                        "value": int(drop["value"]),
+                    },
+                }
+                for drop in drops
+            )
+
+    return events
+
 
 async def schedule_world_save(world_name: str, only_weather: bool = False) -> None:
     # delegate to world_utils implementation
@@ -678,7 +1437,7 @@ async def prepare_restart() -> JSONResponse:
 
 
 @app.post("/api/auth/register")
-def register(payload: RegisterBody) -> dict[str, Any]:
+def register(payload: RegisterBody, request: Request, response: Response) -> dict[str, Any]:
     username = normalize_name(payload.username)
 
     with get_db() as conn:
@@ -697,12 +1456,14 @@ def register(payload: RegisterBody) -> dict[str, Any]:
             raise HTTPException(status_code=500, detail="Failed to create user")
         user_id = int(lastrowid)
 
+    record_user_login(user_id)
     token = create_token(user_id, username)
-    return {"token": token, "user": {"id": user_id, "username": username}}
+    set_auth_session_cookie(response, request, token)
+    return {"token": token, "user": {"id": user_id, "username": username, "profileType": "user"}}
 
 
 @app.post("/api/auth/login")
-def login(payload: LoginBody) -> dict[str, Any]:
+def login(payload: LoginBody, request: Request, response: Response) -> dict[str, Any]:
     username = normalize_name(payload.username)
 
     with get_db() as conn:
@@ -710,18 +1471,30 @@ def login(payload: LoginBody) -> dict[str, Any]:
 
     if not user or not verify_password(payload.password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Invalid username or password")
+    if bool(user["is_banned"]):
+        raise HTTPException(status_code=403, detail="This account is banned")
 
-    token = create_token(int(user["id"]), user["username"])
-    return {"token": token, "user": {"id": int(user["id"]), "username": user["username"]}}
+    user_id = int(user["id"])
+    record_user_login(user_id)
+    token = create_token(user_id, user["username"])
+    set_auth_session_cookie(response, request, token)
+    return {
+        "token": token,
+        "user": {"id": int(user["id"]), "username": user["username"], "profileType": "user"},
+    }
 
 
 @app.post("/api/auth/guest")
-def guest_login(payload: GuestLoginBody) -> dict[str, Any]:
+def guest_login(payload: GuestLoginBody, request: Request, response: Response) -> dict[str, Any]:
     profile = get_or_create_guest_profile(payload.deviceId)
     if not profile:
         raise HTTPException(status_code=400, detail="Invalid guest device id")
 
     profile_id = int(profile["id"])
+    profile_access = get_profile_access("guest", profile_id)
+    if not profile_access or profile_access["is_banned"]:
+        raise HTTPException(status_code=403, detail="This account is banned")
+    record_guest_login(profile_id)
     guest_id = -(1_000_000 + profile_id)
     guest_username = str(profile["username"])
 
@@ -733,13 +1506,21 @@ def guest_login(payload: GuestLoginBody) -> dict[str, Any]:
             "guestDeviceId": str(profile["device_id"]),
         },
     )
+    set_auth_session_cookie(response, request, token)
     return {
         "token": token,
         "user": {
             "id": guest_id,
             "username": guest_username,
+            "profileType": "guest",
         },
     }
+
+
+@app.post("/api/auth/logout")
+def logout(response: Response) -> dict[str, bool]:
+    response.delete_cookie(AUTH_SESSION_COOKIE, path="/", samesite="lax")
+    return {"ok": True}
 
 
 def validate_sbox_auth_token(steam_id: str, token: str) -> bool:
@@ -773,7 +1554,7 @@ def validate_sbox_auth_token(steam_id: str, token: str) -> bool:
 
 
 @app.post("/api/auth/sbox")
-async def sbox_login(payload: SboxLoginBody) -> dict[str, Any]:
+async def sbox_login(payload: SboxLoginBody, request: Request, response: Response) -> dict[str, Any]:
     steam_id = payload.steamId.strip()
     if not re.fullmatch(r"[0-9]{1,20}", steam_id) or not 0 < int(steam_id) <= (2**64 - 1):
         raise HTTPException(status_code=422, detail="Invalid s&box Steam ID")
@@ -787,26 +1568,38 @@ async def sbox_login(payload: SboxLoginBody) -> dict[str, Any]:
         payload.displayName,
     )
     profile_id = int(profile["id"])
-    guest_id = -(1_000_000 + profile_id)
+    profile_access = get_profile_access("sbox", profile_id)
+    if not profile_access or profile_access["is_banned"]:
+        raise HTTPException(status_code=403, detail="This account is banned")
+    await asyncio.to_thread(record_sbox_login, profile["id"])
+    sbox_profile_id = int(profile["id"])
+    guest_id = -(1_000_000 + sbox_profile_id)
     token = create_token(
         guest_id,
         str(profile["username"]),
         extra_claims={
-            "guestProfileId": profile_id,
+            "guestProfileId": sbox_profile_id,
+            "sboxProfileId": sbox_profile_id,
             "sboxSteamId": steam_id,
         },
     )
+    set_auth_session_cookie(response, request, token)
     return {
         "token": token,
         "user": {
             "id": guest_id,
             "username": str(profile["username"]),
+            "profileType": "sbox",
         },
     }
 
 
 @app.get("/api/worlds")
-def list_worlds(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+def list_worlds(
+    request: Request,
+    response: Response,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing token")
 
@@ -814,6 +1607,8 @@ def list_worlds(authorization: str | None = Header(default=None)) -> dict[str, A
     auth_user = parse_token(token)
     if not auth_user:
         raise HTTPException(status_code=401, detail="Invalid token")
+    ensure_auth_profile_not_banned(auth_user)
+    set_auth_session_cookie(response, request, token)
 
     with get_db() as conn:
         rows = conn.execute("SELECT name FROM worlds ORDER BY name ASC").fetchall()
@@ -834,6 +1629,7 @@ def bootstrap_payload(authorization: str | None = Header(default=None)) -> JSONR
     auth_user = parse_token(token)
     if not auth_user:
         raise HTTPException(status_code=401, detail="Invalid token")
+    ensure_auth_profile_not_banned(auth_user)
 
     blocks_payload = load_blocks_payload()
 
@@ -876,17 +1672,15 @@ def current_news(authorization: str | None = Header(default=None)) -> dict[str, 
     auth_user = parse_token(authorization[7:])
     if not auth_user:
         raise HTTPException(status_code=401, detail="Invalid token")
+    ensure_auth_profile_not_banned(auth_user)
 
-    try:
-        user_id = int(auth_user.get("sub", 0))
-    except Exception:
-        user_id = 0
-    try:
-        guest_profile_id = int(auth_user.get("guestProfileId", 0))
-    except Exception:
-        guest_profile_id = 0
-
-    return {"news": get_unseen_news_for_client({"user_id": user_id, "guest_profile_id": guest_profile_id})}
+    identity = get_token_profile(auth_user)
+    if not identity:
+        raise HTTPException(status_code=401, detail="Invalid profile")
+    return {"news": get_unseen_news_for_client({
+        "profile_type": identity[0],
+        "profile_id": identity[1],
+    })}
 
 
 def get_public_cache_headers(safe_path: str) -> dict[str, str]:
@@ -927,10 +1721,18 @@ def get_unseen_news_for_client(client: dict[str, Any]) -> dict[str, Any] | None:
         except Exception:
             active_revision = 1
         revision = f"{active_id}:{active_revision}:{int(active_page.get('revision', 1) or 1)}"
-        user_id = int(client.get("user_id") or 0)
-        guest_profile_id = int(client.get("guest_profile_id") or 0)
-        profile_type = "user" if user_id > 0 else "guest"
-        profile_id = user_id if user_id > 0 else guest_profile_id
+        profile_type = str(client.get("profile_type") or "")
+        profile_id = int(client.get("profile_id") or 0)
+        if profile_type not in {"user", "guest", "sbox"} or profile_id <= 0:
+            user_id = int(client.get("user_id") or 0)
+            guest_profile_id = int(client.get("guest_profile_id") or 0)
+            sbox_profile_id = int(client.get("sbox_profile_id") or 0)
+            if user_id > 0:
+                profile_type, profile_id = "user", user_id
+            elif sbox_profile_id > 0:
+                profile_type, profile_id = "sbox", sbox_profile_id
+            else:
+                profile_type, profile_id = "guest", guest_profile_id
         if get_news_seen_revision(profile_type, profile_id) == revision:
             return None
 
@@ -1045,6 +1847,9 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
         "id": client_id,
         "user_id": None,
         "guest_profile_id": None,
+        "sbox_profile_id": None,
+        "profile_type": None,
+        "profile_id": None,
         "username": None,
         "world_name": None,
         "ws": websocket,
@@ -1079,18 +1884,23 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     await ws_send(websocket, {"type": "error", "message": "Authentication required"})
                     continue
 
+                profile_identity = get_token_profile(auth_user)
+                profile_access = get_profile_access(*profile_identity) if profile_identity else None
+                if not profile_access:
+                    await ws_send(websocket, {"type": "error", "message": "Invalid profile"})
+                    continue
+                if profile_access["is_banned"]:
+                    await ws_send(websocket, {"type": "error", "message": "This account is banned"})
+                    continue
+
+                client["profile_type"], client["profile_id"] = profile_identity
                 await leave_world(client, world_cache)
 
                 world = get_world(str(msg.get("world", "start")))
                 client["username"] = str(auth_user.get("username", "player"))
-                try:
-                    client["user_id"] = int(auth_user.get("sub", 0))
-                except Exception:
-                    client["user_id"] = None
-                try:
-                    client["guest_profile_id"] = int(auth_user.get("guestProfileId", 0))
-                except Exception:
-                    client["guest_profile_id"] = None
+                client["user_id"] = profile_identity[1] if profile_identity[0] == "user" else None
+                client["guest_profile_id"] = profile_identity[1] if profile_identity[0] == "guest" else None
+                client["sbox_profile_id"] = profile_identity[1] if profile_identity[0] == "sbox" else None
                 client["world_name"] = world["name"]
                 news_payload = get_unseen_news_for_client(client)
                 spawn_x, spawn_y = get_spawn_from_door(world)
@@ -1125,11 +1935,21 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     # also load slot limit using helper
                     persisted_slots = await asyncio.to_thread(
                         get_guest_profile_inventory_slots, int(client["guest_profile_id"]))
+                elif isinstance(client.get("sbox_profile_id"), int) and int(client.get("sbox_profile_id", 0)) > 0:
+                    persisted_gems = await asyncio.to_thread(get_sbox_profile_gems, int(client["sbox_profile_id"]))
+                    persisted_inventory = await asyncio.to_thread(
+                        get_sbox_profile_inventory, int(client["sbox_profile_id"])
+                    )
+                    persisted_slots = await asyncio.to_thread(
+                        get_sbox_profile_inventory_slots, int(client["sbox_profile_id"])
+                    )
 
                 # add player to world state
                 world["players"][client_id] = {
                     "id": client_id,
                     "username": client["username"],
+                    "permission_level": profile_access["permission_level"],
+                    "name_color": profile_access["name_color"],
                     "x": spawn_x,
                     "y": spawn_y,
                     "facing_x": 1,
@@ -1149,6 +1969,8 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                         "player": {
                             "id": client_id,
                             "username": client["username"],
+                            "nameColor": profile_access["name_color"],
+                            "permissionLevel": profile_access["permission_level"],
                             "x": spawn_x,
                             "y": spawn_y,
                         },
@@ -1177,6 +1999,8 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                                 {
                                     "id": p["id"],
                                     "username": p["username"],
+                                    "nameColor": p.get("name_color", "#FFFFFF"),
+                                    "permissionLevel": p.get("permission_level", "Player"),
                                     "x": p["x"],
                                     "y": p["y"],
                                 }
@@ -1211,6 +2035,12 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     await asyncio.to_thread(
                         set_guest_profile_inventory_slots,
                         int(client["guest_profile_id"]),
+                        slots,
+                    )
+                elif isinstance(client.get("sbox_profile_id"), int) and client.get("sbox_profile_id", 0) > 0:
+                    await asyncio.to_thread(
+                        set_sbox_profile_inventory_slots,
+                        int(client["sbox_profile_id"]),
                         slots,
                     )
                 # also update our in‑memory player state if inside a world
@@ -1283,6 +2113,8 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                         await asyncio.to_thread(set_user_gems, int(client["user_id"]), int(player["gems"]))
                     elif isinstance(client.get("guest_profile_id"), int) and int(client.get("guest_profile_id", 0)) > 0:
                         await asyncio.to_thread(set_guest_profile_gems, int(client["guest_profile_id"]), int(player["gems"]))
+                    elif isinstance(client.get("sbox_profile_id"), int) and int(client.get("sbox_profile_id", 0)) > 0:
+                        await asyncio.to_thread(set_sbox_profile_gems, int(client["sbox_profile_id"]), int(player["gems"]))
                     await schedule_world_save(world["name"])
 
                     await ws_send(
@@ -1349,6 +2181,8 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                         await asyncio.to_thread(set_user_inventory, int(client["user_id"]), inventory)
                     elif isinstance(client.get("guest_profile_id"), int) and int(client.get("guest_profile_id", 0)) > 0:
                         await asyncio.to_thread(set_guest_profile_inventory, int(client["guest_profile_id"]), inventory)
+                    elif isinstance(client.get("sbox_profile_id"), int) and int(client.get("sbox_profile_id", 0)) > 0:
+                        await asyncio.to_thread(set_sbox_profile_inventory, int(client["sbox_profile_id"]), inventory)
 
                     if collected_item_drop_ids:
                         await broadcast_to_world(
@@ -1456,6 +2290,8 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     await asyncio.to_thread(set_user_inventory, int(client["user_id"]), inventory)
                 elif isinstance(client.get("guest_profile_id"), int) and int(client.get("guest_profile_id", 0)) > 0:
                     await asyncio.to_thread(set_guest_profile_inventory, int(client["guest_profile_id"]), inventory)
+                elif isinstance(client.get("sbox_profile_id"), int) and int(client.get("sbox_profile_id", 0)) > 0:
+                    await asyncio.to_thread(set_sbox_profile_inventory, int(client["sbox_profile_id"]), inventory)
 
                 for spawned_item_drop in spawned_item_drops:
                     await broadcast_to_world(
@@ -1897,26 +2733,21 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                             door_block_id = int(RUNTIME_BLOCK_IDS.get("door", int(RUNTIME_BLOCK_IDS.get("air", 0))))
                             if tile == door_block_id:
                                 previous_door = sanitize_door(world.get("door"), world["width"], world["height"])
-
-                                candidate_positions: set[tuple[int, int]] = {
-                                    (x, y),
-                                    (x, y + 1),
-                                    (int(previous_door["x"]), int(previous_door["y"])),
-                                    (int(previous_door["x"]), int(previous_door["y"]) + 1),
-                                }
-
-                                before_foreground: dict[tuple[int, int], int] = {}
-                                for cx, cy in candidate_positions:
-                                    if 0 <= cx < world["width"] and 0 <= cy < world["height"]:
-                                        before_foreground[(cx, cy)] = int(world["foreground"][cy * world["width"] + cx])
+                                before_foreground = list(world["foreground"])
+                                before_background = list(world["background"])
 
                                 world["door"] = sanitize_door({"x": x, "y": y}, world["width"], world["height"])
                                 enforce_bedrock_under_door(world, previous_door=previous_door)
 
-                                for (cx, cy), old_value in before_foreground.items():
-                                    new_value = int(world["foreground"][cy * world["width"] + cx])
-                                    if new_value != old_value:
-                                        changed_tiles.add((cx, cy))
+                                for before_layer, after_layer in (
+                                    (before_foreground, world["foreground"]),
+                                    (before_background, world["background"]),
+                                ):
+                                    for tile_index, (old_value, new_value) in enumerate(
+                                        zip(before_layer, after_layer)
+                                    ):
+                                        if int(new_value) != int(old_value):
+                                            changed_tiles.add((tile_index % world["width"], tile_index // world["width"]))
 
                                 updated = len(changed_tiles) > 0
                             else:
@@ -1940,6 +2771,8 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                         await asyncio.to_thread(set_user_inventory, int(client["user_id"]), placement_inventory)
                     elif isinstance(client.get("guest_profile_id"), int) and int(client.get("guest_profile_id", 0)) > 0:
                         await asyncio.to_thread(set_guest_profile_inventory, int(client["guest_profile_id"]), placement_inventory)
+                    elif isinstance(client.get("sbox_profile_id"), int) and int(client.get("sbox_profile_id", 0)) > 0:
+                        await asyncio.to_thread(set_sbox_profile_inventory, int(client["sbox_profile_id"]), placement_inventory)
 
                     await ws_send(
                         websocket,
@@ -2081,6 +2914,8 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                             await asyncio.to_thread(set_user_inventory, int(client["user_id"]), inventory)
                         elif isinstance(client.get("guest_profile_id"), int) and int(client["guest_profile_id"]) > 0:
                             await asyncio.to_thread(set_guest_profile_inventory, int(client["guest_profile_id"]), inventory)
+                        elif isinstance(client.get("sbox_profile_id"), int) and int(client["sbox_profile_id"]) > 0:
+                            await asyncio.to_thread(set_sbox_profile_inventory, int(client["sbox_profile_id"]), inventory)
                         await ws_send(websocket, {"type": "inventory_update", "inventory": inventory_to_client_payload(inventory)})
 
                     tree_name = str(result_seed.get("NAME", "")).strip()
@@ -2155,6 +2990,8 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                         await asyncio.to_thread(set_user_inventory, int(client["user_id"]), inventory)
                     elif isinstance(client.get("guest_profile_id"), int) and int(client.get("guest_profile_id", 0)) > 0:
                         await asyncio.to_thread(set_guest_profile_inventory, int(client["guest_profile_id"]), inventory)
+                    elif isinstance(client.get("sbox_profile_id"), int) and int(client.get("sbox_profile_id", 0)) > 0:
+                        await asyncio.to_thread(set_sbox_profile_inventory, int(client["sbox_profile_id"]), inventory)
 
                 await schedule_world_save(world["name"])
                 if not creative_planting and inventory is not None:
@@ -2212,6 +3049,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     client_id=client_id,
                     client_username=str(username),
                     world=world,
+                    permission_level=str((player or {}).get("permission_level", "Player")),
                 )
 
                 if command_result is not None:
@@ -2244,6 +3082,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                         "type": "chat_message",
                         "id": client_id,
                         "username": username,
+                        "nameColor": str(player.get("name_color", "#FFFFFF")) if player else "#FFFFFF",
                         "message": message_text,
                     },
                 )
