@@ -33,6 +33,11 @@ export function rebuildWorldRenderCache() {
   state.worldRender && state.worldRender.rebuildWorldRenderCache();
 }
 
+export function drawWorldViewport(targetContext, cameraX, cameraY, viewportWidth, viewportHeight, zoom) {
+  state.worldRender
+    && state.worldRender.drawWorldViewport(targetContext, cameraX, cameraY, viewportWidth, viewportHeight, zoom);
+}
+
 export function updateWorldRenderTile(tileX, tileY) {
   state.worldRender && state.worldRender.updateWorldRenderTile(tileX, tileY);
 }

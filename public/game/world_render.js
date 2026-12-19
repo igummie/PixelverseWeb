@@ -1,6 +1,9 @@
 export function createWorldRenderController({ state, settings, callbacks }) {
   const { TILE_SIZE, TEXTURE47_COLS } = settings;
   const { getAnimatedRegularTextureRect, getRegularTextureRect } = callbacks;
+  const CHUNK_SIZE_TILES = 16;
+  const MAX_CACHED_CHUNKS = 48;
+  const chunkCache = new Map();
 
   function isTexture47Block(block) {
     return !!getTexture47IdFromBlock(block);
@@ -71,7 +74,15 @@ export function createWorldRenderController({ state, settings, callbacks }) {
     return mask;
   }
 
-  function drawConnected47TileToContext(targetContext, block, drawX, drawY, layer = "foreground") {
+  function drawConnected47TileToContext(
+    targetContext,
+    block,
+    drawX,
+    drawY,
+    layer = "foreground",
+    tileXOverride = null,
+    tileYOverride = null,
+  ) {
     if (!state.world || !isTexture47Block(block)) {
       return false;
     }
@@ -82,8 +93,8 @@ export function createWorldRenderController({ state, settings, callbacks }) {
       return false;
     }
 
-    const tileX = Math.floor(drawX / TILE_SIZE);
-    const tileY = Math.floor(drawY / TILE_SIZE);
+    const tileX = Number.isInteger(tileXOverride) ? tileXOverride : Math.floor(drawX / TILE_SIZE);
+    const tileY = Number.isInteger(tileYOverride) ? tileYOverride : Math.floor(drawY / TILE_SIZE);
     const mask = getTexture47Mask(tileX, tileY, texture47Id, layer);
     const variants = texture47.maskVariants.get(mask) || texture47.maskVariants.get(255) || [texture47.fallbackIndex];
     const hash = Math.abs((tileX * 73856093) ^ (tileY * 19349663));
@@ -110,13 +121,29 @@ export function createWorldRenderController({ state, settings, callbacks }) {
     return true;
   }
 
-  function drawTileToContext(targetContext, tileId, drawX, drawY, layer = "foreground") {
+  function drawTileToContext(
+    targetContext,
+    tileId,
+    drawX,
+    drawY,
+    layer = "foreground",
+    tileXOverride = null,
+    tileYOverride = null,
+  ) {
     const block = state.blockDefs.get(tileId);
     if (!block) {
       return;
     }
 
-    if (drawConnected47TileToContext(targetContext, block, drawX, drawY, layer)) {
+    if (drawConnected47TileToContext(
+      targetContext,
+      block,
+      drawX,
+      drawY,
+      layer,
+      tileXOverride,
+      tileYOverride,
+    )) {
       return;
     }
 
@@ -125,8 +152,8 @@ export function createWorldRenderController({ state, settings, callbacks }) {
       return;
     }
 
-    const tileX = Math.floor(drawX / TILE_SIZE);
-    const tileY = Math.floor(drawY / TILE_SIZE);
+    const tileX = Number.isInteger(tileXOverride) ? tileXOverride : Math.floor(drawX / TILE_SIZE);
+    const tileY = Number.isInteger(tileYOverride) ? tileYOverride : Math.floor(drawY / TILE_SIZE);
     let tex = null;
     if (typeof getRegularTextureRect === "function") {
       tex = getRegularTextureRect(block, tileX, tileY, performance.now());
@@ -153,57 +180,112 @@ export function createWorldRenderController({ state, settings, callbacks }) {
 
   function rebuildWorldRenderCache() {
     if (!state.world) {
-      // if there’s no world we want the state reference to be cleared
-      state.worldRender = null;
+      chunkCache.clear();
       return;
     }
 
-    const renderCanvas = document.createElement("canvas");
-    renderCanvas.width = state.world.width * TILE_SIZE;
-    renderCanvas.height = state.world.height * TILE_SIZE;
-    const renderContext = renderCanvas.getContext("2d");
-    renderContext.imageSmoothingEnabled = false;
+    chunkCache.clear();
+  }
 
-    // keep any previously stored methods on the controller object while
-    // updating the canvas/context fields used by world_utils. if we simply
-    // replaced state.worldRender with a fresh object we would lose the
-    // functions that other modules rely on (and break earlier recursion fix).
-    if (state.worldRender && typeof state.worldRender === "object") {
-      state.worldRender.canvas = renderCanvas;
-      state.worldRender.context = renderContext;
-    } else {
-      state.worldRender = { canvas: renderCanvas, context: renderContext };
+  function chunkKey(chunkX, chunkY) {
+    return `${chunkX}:${chunkY}`;
+  }
+
+  function renderChunk(chunkX, chunkY) {
+    const startTileX = chunkX * CHUNK_SIZE_TILES;
+    const startTileY = chunkY * CHUNK_SIZE_TILES;
+    const widthTiles = Math.min(CHUNK_SIZE_TILES, state.world.width - startTileX);
+    const heightTiles = Math.min(CHUNK_SIZE_TILES, state.world.height - startTileY);
+    const chunkCanvas = document.createElement("canvas");
+    chunkCanvas.width = widthTiles * TILE_SIZE;
+    chunkCanvas.height = heightTiles * TILE_SIZE;
+    const chunkContext = chunkCanvas.getContext("2d");
+    chunkContext.imageSmoothingEnabled = false;
+
+    for (let localY = 0; localY < heightTiles; localY += 1) {
+      for (let localX = 0; localX < widthTiles; localX += 1) {
+        const tileX = startTileX + localX;
+        const tileY = startTileY + localY;
+        const index = tileY * state.world.width + tileX;
+        const drawX = localX * TILE_SIZE;
+        const drawY = localY * TILE_SIZE;
+        const backgroundTile = Number(state.world.background?.[index] || 0);
+        const foregroundTile = Number(state.world.foreground?.[index] || 0);
+
+        if (backgroundTile !== 0) {
+          drawTileToContext(chunkContext, backgroundTile, drawX, drawY, "background", tileX, tileY);
+        }
+        if (foregroundTile !== 0) {
+          drawTileToContext(chunkContext, foregroundTile, drawX, drawY, "foreground", tileX, tileY);
+        }
+      }
     }
 
-    for (let y = 0; y < state.world.height; y += 1) {
-      for (let x = 0; x < state.world.width; x += 1) {
-        updateWorldRenderTile(x, y);
+    return { canvas: chunkCanvas, widthTiles, heightTiles };
+  }
+
+  function getChunk(chunkX, chunkY) {
+    const key = chunkKey(chunkX, chunkY);
+    let chunk = chunkCache.get(key);
+    if (chunk) {
+      chunkCache.delete(key);
+      chunkCache.set(key, chunk);
+      return chunk;
+    }
+
+    chunk = renderChunk(chunkX, chunkY);
+    chunkCache.set(key, chunk);
+    while (chunkCache.size > MAX_CACHED_CHUNKS) {
+      chunkCache.delete(chunkCache.keys().next().value);
+    }
+    return chunk;
+  }
+
+  function drawWorldViewport(targetContext, cameraX, cameraY, viewportWidth, viewportHeight, zoom) {
+    if (!state.world || !(zoom > 0) || !(viewportWidth > 0) || !(viewportHeight > 0)) {
+      return;
+    }
+
+    const chunkSizePixels = CHUNK_SIZE_TILES * TILE_SIZE;
+    const worldWidthPixels = state.world.width * TILE_SIZE;
+    const worldHeightPixels = state.world.height * TILE_SIZE;
+    const viewLeft = Math.max(0, cameraX);
+    const viewTop = Math.max(0, cameraY);
+    const viewRight = Math.min(worldWidthPixels, cameraX + viewportWidth / zoom + 2);
+    const viewBottom = Math.min(worldHeightPixels, cameraY + viewportHeight / zoom + 2);
+    if (viewRight <= viewLeft || viewBottom <= viewTop) {
+      return;
+    }
+
+    const startChunkX = Math.floor(viewLeft / chunkSizePixels);
+    const startChunkY = Math.floor(viewTop / chunkSizePixels);
+    const endChunkX = Math.floor((viewRight - 1) / chunkSizePixels);
+    const endChunkY = Math.floor((viewBottom - 1) / chunkSizePixels);
+
+    for (let chunkY = startChunkY; chunkY <= endChunkY; chunkY += 1) {
+      for (let chunkX = startChunkX; chunkX <= endChunkX; chunkX += 1) {
+        const chunk = getChunk(chunkX, chunkY);
+        const worldX = chunkX * chunkSizePixels;
+        const worldY = chunkY * chunkSizePixels;
+        targetContext.drawImage(
+          chunk.canvas,
+          (worldX - cameraX) * zoom,
+          (worldY - cameraY) * zoom,
+          chunk.widthTiles * TILE_SIZE * zoom,
+          chunk.heightTiles * TILE_SIZE * zoom,
+        );
       }
     }
   }
 
   function updateWorldRenderTile(tileX, tileY) {
-    if (!state.worldRender || !state.world) {
+    if (!state.world || tileX < 0 || tileY < 0 || tileX >= state.world.width || tileY >= state.world.height) {
       return;
     }
 
-    if (tileX < 0 || tileY < 0 || tileX >= state.world.width || tileY >= state.world.height) {
-      return;
-    }
-
-    const index = tileY * state.world.width + tileX;
-    const foregroundTile = Number(state.world.foreground?.[index] || 0);
-    const backgroundTile = Number(state.world.background?.[index] || 0);
-    const drawX = tileX * TILE_SIZE;
-    const drawY = tileY * TILE_SIZE;
-
-    state.worldRender.context.clearRect(drawX, drawY, TILE_SIZE, TILE_SIZE);
-    if (backgroundTile !== 0) {
-      drawTileToContext(state.worldRender.context, backgroundTile, drawX, drawY, "background");
-    }
-    if (foregroundTile !== 0) {
-      drawTileToContext(state.worldRender.context, foregroundTile, drawX, drawY, "foreground");
-    }
+    const chunkX = Math.floor(tileX / CHUNK_SIZE_TILES);
+    const chunkY = Math.floor(tileY / CHUNK_SIZE_TILES);
+    chunkCache.delete(chunkKey(chunkX, chunkY));
   }
 
   function updateWorldRenderTileArea(centerX, centerY) {
@@ -223,6 +305,7 @@ export function createWorldRenderController({ state, settings, callbacks }) {
     drawConnected47TileToContext,
     drawTileToContext,
     rebuildWorldRenderCache,
+    drawWorldViewport,
     updateWorldRenderTile,
     updateWorldRenderTileArea,
   };

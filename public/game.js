@@ -264,9 +264,7 @@ const worldRender = createWorldRenderController({
     getRegularTextureRect: utils.getRegularTextureRect, // handles variants + animation/base
   },
 });
-// expose the controller on state so helpers (world_utils) can reach its
-// methods; rebuildWorldRenderCache will amend the same object rather than
-// overwriting it.
+// expose the controller on state so helpers (world_utils) can reach its methods.
 state.worldRender = worldRender;
 
 const assetsLoader = createAssetsLoaderController({
@@ -2342,37 +2340,16 @@ function drawWorld() {
     return;
   }
 
-  const cameraX = Math.max(0, state.camera.x);
-  const cameraY = Math.max(0, state.camera.y);
-  const sourceX = Math.floor(cameraX);
-  const sourceY = Math.floor(cameraY);
-  const fracX = cameraX - sourceX;
-  const fracY = cameraY - sourceY;
-  const maxSourceW = state.worldRender.canvas.width - sourceX;
-  const maxSourceH = state.worldRender.canvas.height - sourceY;
-
   // logical canvas size for clipping / viewport (handles browser zoom)
   const cssW = canvas.clientWidth || canvas.width;
   const cssH = canvas.clientHeight || canvas.height;
-
-  // Pull a small extra margin so fractional camera offsets never expose gaps.
-  const sourceW = Math.max(0, Math.min(Math.ceil(cssW / state.camera.zoom) + 2, maxSourceW));
-  const sourceH = Math.max(0, Math.min(Math.ceil(cssH / state.camera.zoom) + 2, maxSourceH));
-
-  if (sourceW <= 0 || sourceH <= 0) {
-    return;
-  }
-
-  ctx.drawImage(
-    state.worldRender.canvas,
-    sourceX,
-    sourceY,
-    sourceW,
-    sourceH,
-    -fracX * state.camera.zoom,
-    -fracY * state.camera.zoom,
-    sourceW * state.camera.zoom,
-    sourceH * state.camera.zoom,
+  worldUtils.drawWorldViewport(
+    ctx,
+    Math.max(0, state.camera.x),
+    Math.max(0, state.camera.y),
+    cssW,
+    cssH,
+    state.camera.zoom,
   );
 
   drawAnimatedTilesOverlay();
