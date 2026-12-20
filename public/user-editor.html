@@ -42,10 +42,12 @@
           <p id="profileMeta" class="hint">Profile details will appear here.</p>
 
           <div id="profileFields" hidden>
-            <section id="accountFields" class="formGrid">
+            <section id="roleFields" class="formGrid" hidden>
               <label>Permission level
                 <select id="permissionLevel"></select>
               </label>
+            </section>
+            <section id="accountFields" class="formGrid">
               <label>Name color
                 <input id="nameColor" type="color" value="#ffffff" />
               </label>
@@ -207,6 +209,7 @@
       const profileFields = document.getElementById("profileFields");
       const profileTitle = document.getElementById("profileTitle");
       const profileMeta = document.getElementById("profileMeta");
+      const roleFields = document.getElementById("roleFields");
       const permissionLevel = document.getElementById("permissionLevel");
       const nameColor = document.getElementById("nameColor");
       const gems = document.getElementById("gems");
@@ -256,6 +259,7 @@
       let actorPermissionLevel = "Player";
       let actorProfileType = null;
       let actorProfileId = null;
+      let canEditRoles = false;
       let canEditProfileData = false;
       let canManageCurrentProfile = false;
       let purgePreviewCount = null;
@@ -699,8 +703,10 @@
           || (actorPermissionLevel === "Mod" && targetRank < rank.Mod);
         canManageCurrentProfile = canEditProfileData && canManageTarget;
         const canModerateTarget = canManageTarget && actorRank >= rank.Mod;
+        roleFields.hidden = !canEditRoles;
         accountFields.hidden = !canEditProfileData;
         inventorySection.hidden = !canEditProfileData;
+        permissionLevel.disabled = !canEditRoles || !canManageTarget;
         isBanned.disabled = !canModerateTarget;
         kickBtn.disabled = !canModerateTarget || !profile.online;
         inventorySlots.disabled = !canManageCurrentProfile;
@@ -708,16 +714,17 @@
         for (const field of accountFields.querySelectorAll("input, select")) {
           field.disabled = !canEditProfileData || !canManageTarget;
         }
-        if (canEditProfileData) {
+        if (canEditRoles) {
           permissionLevel.replaceChildren();
           for (const level of ["Player", "Mod", "Admin", "Owner"]) {
-            if ((rank[level] ?? 0) > actorRank) continue;
             const option = document.createElement("option");
             option.value = level;
             option.textContent = level;
             permissionLevel.append(option);
           }
           permissionLevel.value = profile.permissionLevel;
+        }
+        if (canEditProfileData) {
           nameColor.value = /^#[0-9a-f]{6}$/i.test(profile.nameColor) ? profile.nameColor : "#ffffff";
           gems.value = String(profile.gems);
           inventorySlots.value = String(profile.inventorySlots);
@@ -779,6 +786,7 @@
         actorPermissionLevel = data.actorPermissionLevel || "Player";
         actorProfileType = data.actorProfileType || null;
         actorProfileId = data.actorProfileId == null ? null : Number(data.actorProfileId);
+        canEditRoles = Boolean(data.canEditRoles);
         canEditProfileData = Boolean(data.canEditProfileData);
         profileSelect.replaceChildren();
         for (const profile of profiles) {
@@ -840,6 +848,9 @@
         const profile = currentProfile();
         if (!profile) return;
         const payload = { isBanned: isBanned.checked };
+        if (canEditRoles) {
+          payload.permissionLevel = permissionLevel.value;
+        }
         if (canEditProfileData) {
           const gemsValue = Number(gems.value);
           const slotsValue = Number(inventorySlots.value);
@@ -859,7 +870,6 @@
             }
             inventory[entry.key] = entry.count;
           }
-          payload.permissionLevel = permissionLevel.value;
           payload.nameColor = nameColor.value;
           payload.gems = gemsValue;
           payload.inventorySlots = slotsValue;

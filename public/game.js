@@ -156,6 +156,16 @@ const pauseOptionsBtn = document.getElementById("pauseOptionsBtn");
 const pauseLogoutBtn = document.getElementById("pauseLogoutBtn");
 const pauseBackBtn = document.getElementById("pauseBackBtn");
 const gameHud = document.getElementById("gameHud");
+const worldLockToolbar = document.getElementById("worldLockToolbar");
+const worldLockStatus = document.getElementById("worldLockStatus");
+const placeWorldLockBtn = document.getElementById("placeWorldLockBtn");
+const worldLockSettingsOverlay = document.getElementById("worldLockSettingsOverlay");
+const worldLockSettingsClose = document.getElementById("worldLockSettingsClose");
+const worldLockPublicAccess = document.getElementById("worldLockPublicAccess");
+const worldLockPlayerSelect = document.getElementById("worldLockPlayerSelect");
+const worldLockGrantBtn = document.getElementById("worldLockGrantBtn");
+const worldLockAdminList = document.getElementById("worldLockAdminList");
+const worldLockSettingsError = document.getElementById("worldLockSettingsError");
 const newsOverlay = document.getElementById("newsOverlay");
 const newsBody = document.getElementById("newsBody");
 const newsActions = document.getElementById("newsActions");
@@ -795,6 +805,10 @@ const inputController = createInputController({
     },
     isCreativeEnabled: () => !!state.creativeEnabled,
     dropSelectedInventorySeed: inventory.dropSelectedInventorySeed,
+    toggleWorldEditOverlay,
+    handleWorldTileClick,
+    isWorldLockSettingsOpen: () => !worldLockSettingsOverlay.classList.contains("hidden"),
+    closeWorldLockSettings,
   },
 });
 
@@ -1358,11 +1372,17 @@ const TREE_FRUIT_OFFSETS = [
 // from the actual catalogs (mirrors backend world_utils.infer_item_type)
 // instead of defaulting to "seed", which would hide every untyped drop.
 function inferFruitDropItemType(drop) {
+  const itemId = Math.floor(Number(drop?.ITEM_ID ?? drop?.ID ?? -1));
   const explicitType = String(drop?.ITEM_TYPE ?? drop?.TYPE ?? "").trim().toLowerCase();
+  if (explicitType === "seed" && !state.seedDefs.has(itemId) && state.blockDefs.has(itemId)) {
+    return "block";
+  }
+  if (explicitType === "block" && !state.blockDefs.has(itemId) && state.seedDefs.has(itemId)) {
+    return "seed";
+  }
   if (explicitType) {
     return explicitType;
   }
-  const itemId = Math.floor(Number(drop?.ITEM_ID ?? drop?.ID ?? -1));
   if (state.seedDefs.has(itemId)) {
     return "seed";
   }
@@ -1564,6 +1584,133 @@ async function loadWorldList() {
   await authWorldFlow.loadWorldList();
 }
 
+function canManageWorldLock() {
+  const player = state.players.get(state.selfId);
+  return String(player?.worldRole || "") === "owner";
+}
+
+function renderWorldLockToolbar() {
+  if (!worldLockToolbar) {
+    return;
+  }
+  worldLockToolbar.classList.toggle("hidden", !state.worldEditOverlay);
+  const lock = state.worldLock;
+  if (!lock) {
+    worldLockStatus.textContent = state.placingWorldLock
+      ? "Click a tile to place your World Lock."
+      : "No World Lock yet. Place one to claim this world.";
+    placeWorldLockBtn.classList.toggle("hidden", !!state.placingWorldLock);
+    placeWorldLockBtn.disabled = false;
+    return;
+  }
+
+  const publicAccess = lock.publicAccess ? "Public building is on" : "Private world";
+  worldLockStatus.textContent = `Owner: ${lock.ownerName || "Player"} · ${publicAccess}`;
+  placeWorldLockBtn.classList.add("hidden");
+}
+
+function renderWorldLockPlayerOptions() {
+  if (!worldLockPlayerSelect) {
+    return;
+  }
+  const availablePlayers = [...state.players.values()].filter((player) =>
+    player.id !== state.selfId &&
+    !["owner", "admin"].includes(String(player.worldRole || "")),
+  );
+  worldLockPlayerSelect.replaceChildren();
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = availablePlayers.length ? "Choose a player" : "No other players in this world";
+  worldLockPlayerSelect.append(placeholder);
+  for (const player of availablePlayers) {
+    const option = document.createElement("option");
+    option.value = String(player.id);
+    option.textContent = String(player.username || "Player");
+    worldLockPlayerSelect.append(option);
+  }
+  worldLockGrantBtn.disabled = availablePlayers.length === 0;
+}
+
+function renderWorldLockAdminList() {
+  if (!worldLockAdminList) {
+    return;
+  }
+  worldLockAdminList.replaceChildren();
+  const lock = state.worldLock;
+  const admins = Array.isArray(lock?.adminProfiles)
+    ? lock.adminProfiles
+    : (Array.isArray(lock?.admins) ? lock.admins.map((username) => ({ username })) : []);
+  if (admins.length === 0) {
+    const emptyState = document.createElement("p");
+    emptyState.textContent = "No world admins yet.";
+    worldLockAdminList.append(emptyState);
+    return;
+  }
+
+  for (const admin of admins) {
+    const row = document.createElement("div");
+    row.className = "worldLockAdmin";
+    const name = document.createElement("span");
+    name.textContent = String(admin?.username || "Player");
+    row.append(name);
+
+    if (admin?.profileKey) {
+      const removeButton = document.createElement("button");
+      removeButton.type = "button";
+      removeButton.textContent = "Remove";
+      removeButton.addEventListener("click", () => {
+        worldLockSettingsError.textContent = "";
+        if (!sendWs({ type: "world_lock_update", removeAdminKey: String(admin.profileKey) })) {
+          worldLockSettingsError.textContent = "The world connection is unavailable.";
+        }
+      });
+      row.append(removeButton);
+    }
+    worldLockAdminList.append(row);
+  }
+}
+
+function openWorldLockSettings() {
+  if (!canManageWorldLock() || !state.worldLock) {
+    return;
+  }
+  worldLockSettingsError.textContent = "";
+  worldLockPublicAccess.checked = !!state.worldLock.publicAccess;
+  renderWorldLockPlayerOptions();
+  renderWorldLockAdminList();
+  worldLockSettingsOverlay.classList.remove("hidden");
+}
+
+function closeWorldLockSettings() {
+  worldLockSettingsOverlay.classList.add("hidden");
+}
+
+function toggleWorldEditOverlay() {
+  state.worldEditOverlay = !state.worldEditOverlay;
+  if (!state.worldEditOverlay) {
+    state.placingWorldLock = false;
+  }
+  renderWorldLockToolbar();
+}
+
+function handleWorldTileClick(tileX, tileY) {
+  if (state.placingWorldLock) {
+    sendWs({ type: "world_lock_place", x: tileX, y: tileY });
+    state.placingWorldLock = false;
+    renderWorldLockToolbar();
+    return true;
+  }
+
+  const lock = state.worldLock;
+  if (state.worldEditOverlay && lock && lock.x === tileX && lock.y === tileY) {
+    if (canManageWorldLock()) {
+      openWorldLockSettings();
+      return true;
+    }
+  }
+  return false;
+}
+
 function handleSocketMessage(msg) {
   if (msg.type === "connected") {
     state.selfId = msg.id;
@@ -1593,6 +1740,9 @@ function handleSocketMessage(msg) {
   if (msg.type === "world_snapshot") {
     resetReconnectState();
     state.world = msg.world;
+    state.worldLock = msg.world.worldLock || null;
+    state.worldEditOverlay = false;
+    state.placingWorldLock = false;
     // initialize weather offsets for layer animation
     state.weatherOffsets = [];
     state.serverTimeOffsetMs = Number(msg.serverTimeMs || Date.now()) - Date.now();
@@ -1634,6 +1784,8 @@ function handleSocketMessage(msg) {
         state.lastUpdateAt = performance.now();
       }
     }
+    renderWorldLockToolbar();
+    renderWorldLockPlayerOptions();
 
     appendChatLine("system", `Joined world ${msg.world.name}`);
     state.flyEnabled = false;
@@ -1666,6 +1818,10 @@ function handleSocketMessage(msg) {
     state.world.background = Array.isArray(msg.background) ? msg.background : [];
     state.world.tiles = state.world.foreground;
     state.world.door = msg.door || state.world.door;
+    if (Object.prototype.hasOwnProperty.call(msg, "worldLock")) {
+      state.worldLock = msg.worldLock || null;
+      renderWorldLockToolbar();
+    }
     state.players.clear();
     for (const player of msg.players || []) {
       initializeRemotePlayerTracking(player);
@@ -1694,6 +1850,20 @@ function handleSocketMessage(msg) {
       player.username = String(msg.username || player.username || "player");
       player.nameColor = String(msg.nameColor || "#FFFFFF");
       player.permissionLevel = String(msg.permissionLevel || "Player");
+      player.worldRole = String(msg.worldRole || player.worldRole || "player");
+      renderWorldLockToolbar();
+      renderWorldLockPlayerOptions();
+    }
+    return;
+  }
+
+  if (msg.type === "world_lock_updated") {
+    state.worldLock = msg.worldLock || null;
+    renderWorldLockToolbar();
+    renderWorldLockPlayerOptions();
+    renderWorldLockAdminList();
+    if (!worldLockSettingsOverlay.classList.contains("hidden")) {
+      worldLockPublicAccess.checked = !!state.worldLock?.publicAccess;
     }
     return;
   }
@@ -1701,6 +1871,7 @@ function handleSocketMessage(msg) {
   if (msg.type === "player_joined") {
     initializeRemotePlayerTracking(msg.player);
     state.players.set(msg.player.id, msg.player);
+    renderWorldLockPlayerOptions();
     pauseMenu.updatePauseInfo();
     gameStatus.textContent = `World: ${state.world.name} | Players: ${state.players.size}`;
     const joinedName = msg.player.username || "player";
@@ -1724,6 +1895,7 @@ function handleSocketMessage(msg) {
     addTransientSystemBubble(anchorX, anchorY, `${username} has left.`);
 
     state.players.delete(msg.id);
+    renderWorldLockPlayerOptions();
     pauseMenu.updatePauseInfo();
     gameStatus.textContent = `World: ${state.world.name} | Players: ${state.players.size}`;
     return;
@@ -2037,10 +2209,18 @@ async function enterWorld(targetWorldName = null) {
 }
 
 function leaveWorld() {
+  state.worldEditOverlay = false;
+  state.placingWorldLock = false;
+  closeWorldLockSettings();
+  renderWorldLockToolbar();
   authWorldFlow.leaveWorld();
 }
 
 function logout() {
+  state.worldEditOverlay = false;
+  state.placingWorldLock = false;
+  closeWorldLockSettings();
+  renderWorldLockToolbar();
   authWorldFlow.logout();
 }
 
@@ -2085,6 +2265,38 @@ worldInput.addEventListener("keydown", (event) => {
 chatDebug.bindControls();
 pauseMenu.bindControls();
 inputController.bindControls();
+
+placeWorldLockBtn.addEventListener("click", () => {
+  if (state.worldLock) {
+    return;
+  }
+  state.placingWorldLock = true;
+  renderWorldLockToolbar();
+});
+worldLockSettingsClose.addEventListener("click", closeWorldLockSettings);
+worldLockSettingsOverlay.addEventListener("click", (event) => {
+  if (event.target === worldLockSettingsOverlay) {
+    closeWorldLockSettings();
+  }
+});
+worldLockPublicAccess.addEventListener("change", () => {
+  worldLockSettingsError.textContent = "";
+  if (!sendWs({ type: "world_lock_update", publicAccess: worldLockPublicAccess.checked })) {
+    worldLockSettingsError.textContent = "The world connection is unavailable.";
+    worldLockPublicAccess.checked = !!state.worldLock?.publicAccess;
+  }
+});
+worldLockGrantBtn.addEventListener("click", () => {
+  const grantPlayerId = String(worldLockPlayerSelect.value || "");
+  if (!grantPlayerId) {
+    worldLockSettingsError.textContent = "Choose a player first.";
+    return;
+  }
+  worldLockSettingsError.textContent = "";
+  if (!sendWs({ type: "world_lock_update", grantPlayerId })) {
+    worldLockSettingsError.textContent = "The world connection is unavailable.";
+  }
+});
 
 inventoryDrawerHandle?.addEventListener("pointerdown", (event) => {
   if (!screens.game.classList.contains("active")) {
@@ -2591,6 +2803,27 @@ function drawPlayers() {
   ctx.textAlign = previousTextAlign;
 }
 
+function drawWorldLock() {
+  const lock = state.worldLock;
+  if (!lock) {
+    return;
+  }
+  const zoom = Math.max(0.0001, state.camera.zoom);
+  const x = (Number(lock.x) * TILE_SIZE - state.camera.x + TILE_SIZE * 0.5) * zoom;
+  const y = (Number(lock.y) * TILE_SIZE - state.camera.y + TILE_SIZE * 0.5) * zoom;
+  const size = Math.max(14, TILE_SIZE * zoom * 0.55);
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `${size}px "Segoe UI Emoji", sans-serif`;
+  ctx.fillText("🔒", x, y);
+  if (state.worldEditOverlay && canManageWorldLock()) {
+    ctx.font = `${Math.max(14, size * 0.78)}px "Segoe UI Emoji", sans-serif`;
+    ctx.fillText("🔧", x + size * 0.55, y - size * 0.75);
+  }
+  ctx.restore();
+}
+
 function drawDebugHitboxes() {
   if (!state.world || !state.debugEnabled || !state.debugHitboxesEnabled) {
     return;
@@ -2720,6 +2953,7 @@ function loop() {
       drawPinatas();
       drawDamageOverlays();
       drawPlayers();
+      drawWorldLock();
       // render any weather layers marked IN_FRONT on top of everything
       drawWeather(true);
       drawDebugHitboxes();

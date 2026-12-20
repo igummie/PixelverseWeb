@@ -14,12 +14,20 @@ export function createInputController({ state, screens, canvas, constants, actio
     getCreativePlacement,
     isCreativeEnabled,
     dropSelectedInventorySeed,
+    toggleWorldEditOverlay,
+    handleWorldTileClick,
+    isWorldLockSettingsOpen,
+    closeWorldLockSettings,
   } = actions;
 
   function bindControls() {
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && screens.game.classList.contains("active")) {
         event.preventDefault();
+        if (isWorldLockSettingsOpen?.()) {
+          closeWorldLockSettings?.();
+          return;
+        }
         if (pauseMenu.isPauseMenuOpen()) {
           pauseMenu.setPauseMenuOpen(false);
           return;
@@ -58,6 +66,12 @@ export function createInputController({ state, screens, canvas, constants, actio
       const key = event.key.toLowerCase();
 
       if (screens.game.classList.contains("active")) {
+        if (key === "tab" && !isWorldLockSettingsOpen?.()) {
+          event.preventDefault();
+          toggleWorldEditOverlay?.();
+          return;
+        }
+
         if (key === "i") {
           event.preventDefault();
           setInventoryOpen(!state.inventoryOpen);
@@ -134,6 +148,10 @@ export function createInputController({ state, screens, canvas, constants, actio
       const tileY = mouseTile.y;
 
       if (tileX < 0 || tileX >= state.world.width || tileY < 0 || tileY >= state.world.height) {
+        return;
+      }
+
+      if (handleWorldTileClick?.(tileX, tileY)) {
         return;
       }
 

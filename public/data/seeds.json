@@ -11,13 +11,15 @@
           "ITEM_ID": 12,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 1,
           "CHANCE": 1.0,
           "MIN": 3,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -78,13 +80,15 @@
           "ITEM_ID": 3,
           "CHANCE": 1.0,
           "MIN": 1,
-          "MAX": 3
+          "MAX": 3,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 13,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -145,13 +149,15 @@
           "ITEM_ID": 9,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 14,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -213,13 +219,15 @@
           "ITEM_ID": 15,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 4,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -281,13 +289,15 @@
           "ITEM_ID": 16,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 10,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -349,13 +359,15 @@
           "ITEM_ID": 43,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 18,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -416,13 +428,15 @@
           "ITEM_ID": 44,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 19,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -484,13 +498,15 @@
           "ITEM_ID": 45,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 20,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -552,13 +568,15 @@
           "ITEM_ID": 46,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 21,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -620,13 +638,15 @@
           "ITEM_ID": 47,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 22,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -688,13 +708,15 @@
           "ITEM_ID": 48,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 23,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -756,13 +778,15 @@
           "ITEM_ID": 49,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 24,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -824,13 +848,15 @@
           "ITEM_ID": 50,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 25,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -892,13 +918,15 @@
           "ITEM_ID": 51,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 26,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -960,13 +988,15 @@
           "ITEM_ID": 52,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 27,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -1028,13 +1058,15 @@
           "ITEM_ID": 54,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 28,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -1096,13 +1128,15 @@
           "ITEM_ID": 54,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 29,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -1173,13 +1207,15 @@
           "ITEM_ID": 55,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 30,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -1252,13 +1288,15 @@
           "ITEM_ID": 56,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 31,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -1331,13 +1369,15 @@
           "ITEM_ID": 57,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 32,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -1410,13 +1450,15 @@
           "ITEM_ID": 58,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 33,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -1489,13 +1531,15 @@
           "ITEM_ID": 59,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 34,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -1568,13 +1612,15 @@
           "ITEM_ID": 60,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 35,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -1647,13 +1693,15 @@
           "ITEM_ID": 61,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 36,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -1726,13 +1774,15 @@
           "ITEM_ID": 62,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 37,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -1803,13 +1853,15 @@
           "ITEM_ID": 63,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 38,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -1883,13 +1935,15 @@
           "ITEM_ID": 64,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 39,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -1963,13 +2017,15 @@
           "ITEM_ID": 65,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 40,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",
@@ -2043,13 +2099,15 @@
           "ITEM_ID": 66,
           "CHANCE": 0.2,
           "MIN": 1,
-          "MAX": 1
+          "MAX": 1,
+          "ITEM_TYPE": "seed"
         },
         {
           "ITEM_ID": 8,
           "CHANCE": 1.0,
           "MIN": 2,
-          "MAX": 5
+          "MAX": 5,
+          "ITEM_TYPE": "seed"
         }
       ],
       "SEED_ATLAS_ID": "seed",

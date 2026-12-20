@@ -146,6 +146,7 @@
                 <option value="BACKGROUND">BACKGROUND</option>
                 <option value="PLATFORM">PLATFORM</option>
                 <option value="DECO">DECO</option>
+                <option value="WORLD_LOCK">WORLD_LOCK</option>
               </select>
           </div>
           <div class="fieldStack">
@@ -370,6 +371,7 @@
       const MIN_ZOOM = 0.25;
       const MAX_ZOOM = 8;
       const ZOOM_STEP = 0.25;
+      const BLOCK_TYPE_OPTIONS = ["SOLID", "BACKGROUND", "PLATFORM", "DECO", "WORLD_LOCK"];
 
       // zoom state for the create‑modal atlas preview will be part of the initial
       // state object below (initialize to 1).
@@ -408,6 +410,37 @@
         blockPreviewAnimationTimer: 0,
         usedSeedItemIds: new Set(),
       };
+
+      function populateBlockTypeSelect(select, selectedValue) {
+        const selectedType = String(selectedValue || "SOLID").trim().toUpperCase();
+        const types = new Set(BLOCK_TYPE_OPTIONS);
+        for (const block of state.blocks) {
+          const type = String(block?.BLOCK_TYPE || "").trim().toUpperCase();
+          if (type) {
+            types.add(type);
+          }
+        }
+        if (selectedType) {
+          types.add(selectedType);
+        }
+
+        const options = [...types].sort((a, b) => {
+          const indexA = BLOCK_TYPE_OPTIONS.indexOf(a);
+          const indexB = BLOCK_TYPE_OPTIONS.indexOf(b);
+          if (indexA >= 0 || indexB >= 0) {
+            return (indexA < 0 ? Number.MAX_SAFE_INTEGER : indexA) -
+              (indexB < 0 ? Number.MAX_SAFE_INTEGER : indexB);
+          }
+          return a.localeCompare(b);
+        });
+        select.replaceChildren(...options.map((type) => {
+          const option = document.createElement("option");
+          option.value = type;
+          option.textContent = type;
+          return option;
+        }));
+        select.value = selectedType;
+      }
 
       let pendingSaveAction = null;
       
@@ -701,7 +734,7 @@
         }
         createBlockIdInput.value = String(getNextAvailableBlockId());
         createBlockNameInput.value = "";
-        createBlockTypeSelect.value = "SOLID";
+        populateBlockTypeSelect(createBlockTypeSelect, "SOLID");
         createBlockTexture47Toggle.value = "false";
         createTexture47AtlasInput.value = "";
         createBlockPlaceableToggle.value = "false";
@@ -1943,7 +1976,7 @@
             return "Display/internal block name.";
           }
           if (key === "BLOCK_TYPE") {
-            return "Expected values: SOLID, BACKGROUND, PLATFORM, DECO.";
+            return "Choose a block type: SOLID, BACKGROUND, PLATFORM, DECO, or WORLD_LOCK.";
           }
           if (key === "TEXTURE47_ID") {
             return "Texture47 config id (e.g. dirt, sand).";
@@ -2228,7 +2261,7 @@
           "DROP_SELF_COUNT_VAR",
           "DROP_SELF_SEED_ID",
         ].includes(key));
-        for (const optionalKey of ["SEED_IDS", "ANIM_FRAMES", "ATLAS_TEXTURE_VARIANTS", "DROP_SELF", "DROP_SELF_CHANCE"]) {
+        for (const optionalKey of ["BLOCK_TYPE", "SEED_IDS", "ANIM_FRAMES", "ATLAS_TEXTURE_VARIANTS", "DROP_SELF", "DROP_SELF_CHANCE"]) {
           if (!keys.includes(optionalKey)) {
             keys.push(optionalKey);
           }
@@ -2276,6 +2309,11 @@
             } else if (key === "ATLAS_TEXTURE_VARIANTS") {
                 input = createTextureVariantsEditorInput(value);
                 input.dataset.kind = "texture_variants";
+            } else if (key === "BLOCK_TYPE") {
+              input = document.createElement("select");
+              input.className = "blockFieldInput";
+              populateBlockTypeSelect(input, value);
+              input.dataset.kind = "string";
             } else if (typeof value === "number") {
                 input = document.createElement("input");
                 input.className = "blockFieldInput";

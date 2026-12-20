@@ -14,6 +14,7 @@ from modules.player_data import (
     normalize_item_type,
     normalize_inventory,
     make_inventory_key,
+    sync_profile_world_lists,
 )
 from modules.worldgen import generate_world_layers
 
@@ -147,6 +148,26 @@ def infer_item_type(item_id: int) -> str:
     if get_item_definition(item_id, "block") is not None:
         return "block"
     return "seed"
+
+
+def normalize_tree_drop_item_type(item_id: int, item_type: str) -> str:
+    """Correct stale seed/block labels when the ID exists only in the other catalog."""
+    normalized_type = str(item_type or "").strip().lower()
+    if normalized_type == "seed":
+        if (
+            get_item_definition(item_id, "seed") is None
+            and get_item_definition(item_id, "block") is not None
+        ):
+            return "block"
+    elif normalized_type == "block":
+        if (
+            get_item_definition(item_id, "block") is None
+            and get_item_definition(item_id, "seed") is not None
+        ):
+            return "seed"
+    elif normalized_type not in {"furniture", "clothes"}:
+        return infer_item_type(item_id)
+    return normalized_type
 
 
 def is_breakable(tile_id: int) -> bool:
@@ -533,9 +554,9 @@ def get_tree_drop_definitions(seed: Dict[str, Any]) -> List[Dict[str, Any]]:
             continue
         if item_id < 0:
             continue
-        item_type = str(rd.get("ITEM_TYPE", rd.get("TYPE", "seed"))).lower()
-        if item_type not in {"seed", "block", "furniture", "clothes"}:
-            item_type = "seed"
+        item_type = normalize_tree_drop_item_type(
+            item_id, str(rd.get("ITEM_TYPE", rd.get("TYPE", "seed")))
+        )
         try:
             chance = float(rd.get("CHANCE", 1.0))
         except Exception:
@@ -578,8 +599,7 @@ def get_tree_drop_definitions(seed: Dict[str, Any]) -> List[Dict[str, Any]]:
             )
         except Exception:
             item_type = "seed"
-        if item_type not in {"seed", "block", "furniture", "clothes"}:
-            item_type = "seed"
+        item_type = normalize_tree_drop_item_type(item_id, item_type)
         try:
             chance = float(rf.get("CHANCE", 1.0))
         except Exception:
@@ -644,6 +664,17 @@ def get_or_roll_tree_harvest_drops(tree: Dict[str, Any], seed: Dict[str, Any] | 
 
     cached = tree.get("harvest_drops")
     if isinstance(cached, list):
+        for drop in cached:
+            if not isinstance(drop, dict):
+                continue
+            try:
+                item_id = int(drop.get("ITEM_ID", -1))
+            except (TypeError, ValueError):
+                continue
+            if item_id >= 0:
+                drop["ITEM_TYPE"] = normalize_tree_drop_item_type(
+                    item_id, str(drop.get("ITEM_TYPE", "seed"))
+                )
         return cached
 
     if seed is None:
@@ -1519,6 +1550,7 @@ def create_world(name: str) -> Dict[str, Any]:
         # each world has a persistent weather ID; default to 1
         "weather": 1,
         "bio": "",
+        "world_lock": None,
         "created_at": created_at,
         "players": {},
         "tile_damage": {},
@@ -1549,6 +1581,15 @@ def save_world(world: Dict[str, Any]) -> None:
             )
             return
 
+        previous_world_lock = None
+        if existing:
+            try:
+                previous_tiles = json.loads(existing["tiles_json"])
+            except (TypeError, ValueError):
+                previous_tiles = {}
+            if isinstance(previous_tiles, dict):
+                previous_world_lock = previous_tiles.get("world_lock")
+
         enforce_bedrock_under_door(world)
         door = world["door"]
         tiles_json = json.dumps(
@@ -1559,6 +1600,7 @@ def save_world(world: Dict[str, Any]) -> None:
                 "gem_drops": serialize_gem_drops(world),
                 "seed_drops": serialize_seed_drops(world),
                 "planted_trees": serialize_planted_trees(world),
+                "world_lock": world.get("world_lock"),
             }
         )
         if existing:
@@ -1578,6 +1620,12 @@ def save_world(world: Dict[str, Any]) -> None:
                 """,
                 (world["name"], world["width"], world["height"], tiles_json, door["x"], door["y"], int(world.get("weather", 0)), str(world.get("bio", "")), now, now),
             )
+        sync_profile_world_lists(
+            str(world["name"]),
+            world.get("world_lock"),
+            previous_world_lock=previous_world_lock,
+            connection=conn,
+        )
 
 
 def load_world(name: str) -> Dict[str, Any]:
@@ -1602,6 +1650,7 @@ def load_world(name: str) -> Dict[str, Any]:
     background: List[int] = []
     parsed_door: Dict[str, int] | None = None
     db_door: Dict[str, int] | None = None
+    parsed_world_lock: Dict[str, Any] | None = None
 
     try:
         if row["door_x"] is not None and row["door_y"] is not None:
@@ -1631,6 +1680,32 @@ def load_world(name: str) -> Dict[str, Any]:
         parsed_planted_trees = parsed_tiles.get("planted_trees", []) if isinstance(parsed_tiles, dict) else []
         if isinstance(parsed_tiles, dict):
             parsed_door = sanitize_door(parsed_tiles.get("door"), width, height)
+            raw_world_lock = parsed_tiles.get("world_lock")
+            if isinstance(raw_world_lock, dict):
+                try:
+                    lock_x = int(raw_world_lock.get("x"))
+                    lock_y = int(raw_world_lock.get("y"))
+                except (TypeError, ValueError):
+                    lock_x = -1
+                    lock_y = -1
+                owner_key = str(raw_world_lock.get("owner_key") or "").strip()
+                if 0 <= lock_x < width and 0 <= lock_y < height and owner_key:
+                    admins = raw_world_lock.get("admins", [])
+                    parsed_world_lock = {
+                        "x": lock_x,
+                        "y": lock_y,
+                        "owner_key": owner_key,
+                        "owner_name": str(raw_world_lock.get("owner_name") or "Player")[:32],
+                        "admins": [
+                            {
+                                "profile_key": str(admin.get("profile_key") or "").strip(),
+                                "username": str(admin.get("username") or "Player")[:32],
+                            }
+                            for admin in admins
+                            if isinstance(admin, dict) and str(admin.get("profile_key") or "").strip()
+                        ] if isinstance(admins, list) else [],
+                        "public_access": raw_world_lock.get("public_access") is True,
+                    }
 
         for value in raw_foreground[:expected]:
             try:
@@ -1682,6 +1757,7 @@ def load_world(name: str) -> Dict[str, Any]:
         "previous_door": parsed_door,
         "weather": weather_val,
         "bio": bio,
+        "world_lock": parsed_world_lock,
         "created_at": created_at,
         "players": {},
         "tile_damage": {},

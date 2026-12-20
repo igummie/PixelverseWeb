@@ -25,13 +25,180 @@ DATA_DIR = BASE_DIR / "data" / "db"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = DATA_DIR / "game.db"
 BACKUP_DIR = DATA_DIR / "backups"
-BACKUP_KEEP_COUNT = 10
+BACKUP_KEEP_COUNT = 50
+PROFILE_TABLES = {"user": "users", "guest": "guest_profiles", "sbox": "sbox_profiles"}
+WORLD_LOCK_UNSET = object()
 
 
 def get_db() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def _parse_world_profile_key(profile_key: Any) -> tuple[str, int] | None:
+    profile_type, separator, raw_profile_id = str(profile_key or "").partition(":")
+    if not separator or profile_type not in {"user", "guest", "sbox"} or not raw_profile_id.isdigit():
+        return None
+    profile_id = int(raw_profile_id)
+    return (profile_type, profile_id) if profile_id > 0 else None
+
+
+def _world_access_entries(world_lock: Any) -> set[tuple[str, int, str]]:
+    if not isinstance(world_lock, dict):
+        return set()
+
+    entries: set[tuple[str, int, str]] = set()
+    owner = _parse_world_profile_key(world_lock.get("owner_key"))
+    if owner:
+        entries.add((*owner, "owner"))
+    admins = world_lock.get("admins", [])
+    if isinstance(admins, list):
+        for admin in admins:
+            if not isinstance(admin, dict):
+                continue
+            profile = _parse_world_profile_key(admin.get("profile_key"))
+            if profile and profile != owner:
+                entries.add((*profile, "admin"))
+    return entries
+
+
+def _parse_world_list(raw: Any) -> set[str]:
+    try:
+        worlds = json.loads(raw or "[]")
+    except (TypeError, ValueError):
+        return set()
+    if not isinstance(worlds, list):
+        return set()
+    return {
+        world.strip()
+        for world in worlds
+        if isinstance(world, str) and world.strip()
+    }
+
+
+def _profile_worlds_json(
+    conn: sqlite3.Connection, profile_type: str, profile_id: int
+) -> tuple[set[str], set[str]] | None:
+    table = PROFILE_TABLES[profile_type]
+    row = conn.execute(
+        f"SELECT owned_worlds_json, accessible_worlds_json FROM {table} WHERE id = ?",
+        (profile_id,),
+    ).fetchone()
+    if not row:
+        return None
+    return (
+        _parse_world_list(row["owned_worlds_json"]),
+        _parse_world_list(row["accessible_worlds_json"]),
+    )
+
+
+def sync_profile_world_lists(
+    world_name: str,
+    world_lock: Any,
+    *,
+    previous_world_lock: Any = WORLD_LOCK_UNSET,
+    connection: sqlite3.Connection | None = None,
+) -> None:
+    entries = _world_access_entries(world_lock)
+    previous_entries = (
+        _world_access_entries(previous_world_lock)
+        if previous_world_lock is not WORLD_LOCK_UNSET
+        else None
+    )
+
+    def apply(conn: sqlite3.Connection) -> None:
+        if previous_entries is not None and previous_entries == entries:
+            return
+
+        affected_entries = set(entries)
+        if previous_entries is not None:
+            affected_entries.update(previous_entries)
+        affected_profiles = {
+            (profile_type, profile_id)
+            for profile_type, profile_id, _ in affected_entries
+        }
+        if previous_entries is None:
+            for profile_type, table in PROFILE_TABLES.items():
+                affected_profiles.update(
+                    (profile_type, int(row["id"]))
+                    for row in conn.execute(f"SELECT id FROM {table}").fetchall()
+                )
+
+        current_roles = {
+            (profile_type, profile_id): role
+            for profile_type, profile_id, role in entries
+        }
+        for profile_type, profile_id in affected_profiles:
+            profile_worlds = _profile_worlds_json(conn, profile_type, profile_id)
+            if profile_worlds is None:
+                continue
+            table = PROFILE_TABLES[profile_type]
+            owned_worlds, accessible_worlds = profile_worlds
+            owned_worlds.discard(world_name)
+            accessible_worlds.discard(world_name)
+            role = current_roles.get((profile_type, profile_id))
+            if role == "owner":
+                owned_worlds.add(world_name)
+            elif role == "admin":
+                accessible_worlds.add(world_name)
+            conn.execute(
+                f"""
+                UPDATE {table}
+                SET owned_worlds_json = ?, accessible_worlds_json = ?
+                WHERE id = ?
+                """,
+                (
+                    json.dumps(sorted(owned_worlds), ensure_ascii=False),
+                    json.dumps(sorted(accessible_worlds), ensure_ascii=False),
+                    profile_id,
+                ),
+            )
+
+    if connection is not None:
+        apply(connection)
+    else:
+        with get_db() as conn:
+            apply(conn)
+
+
+def _rebuild_profile_world_lists(conn: sqlite3.Connection) -> None:
+    profile_worlds: dict[tuple[str, int], dict[str, set[str]]] = {}
+    for world_row in conn.execute("SELECT name, tiles_json FROM worlds").fetchall():
+        try:
+            tile_data = json.loads(world_row["tiles_json"])
+        except (TypeError, ValueError):
+            tile_data = {}
+        world_lock = tile_data.get("world_lock") if isinstance(tile_data, dict) else None
+        world_name = str(world_row["name"])
+        for profile_type, profile_id, role in _world_access_entries(world_lock):
+            lists = profile_worlds.setdefault(
+                (profile_type, profile_id), {"owner": set(), "admin": set()}
+            )
+            lists[role].add(world_name)
+
+    for profile_type, table in PROFILE_TABLES.items():
+        updates = []
+        for row in conn.execute(f"SELECT id FROM {table}").fetchall():
+            profile_id = int(row["id"])
+            lists = profile_worlds.get(
+                (profile_type, profile_id), {"owner": set(), "admin": set()}
+            )
+            updates.append(
+                (
+                    json.dumps(sorted(lists["owner"]), ensure_ascii=False),
+                    json.dumps(sorted(lists["admin"]), ensure_ascii=False),
+                    profile_id,
+                )
+            )
+        conn.executemany(
+            f"""
+            UPDATE {table}
+            SET owned_worlds_json = ?, accessible_worlds_json = ?
+            WHERE id = ?
+            """,
+            updates,
+        )
 
 
 def backup_database() -> Path | None:
@@ -75,6 +242,8 @@ def initialize_db() -> None:
                 password_hash TEXT NOT NULL,
                 inventory_json TEXT NOT NULL DEFAULT '{}',
                 inventory_slots INTEGER NOT NULL DEFAULT 20,
+                owned_worlds_json TEXT NOT NULL DEFAULT '[]',
+                accessible_worlds_json TEXT NOT NULL DEFAULT '[]',
                 permission_level TEXT NOT NULL DEFAULT 'Player',
                 name_color TEXT NOT NULL DEFAULT '#FFFFFF',
                 is_banned INTEGER NOT NULL DEFAULT 0,
@@ -110,6 +279,8 @@ def initialize_db() -> None:
                 gems INTEGER NOT NULL DEFAULT 0,
                 inventory_json TEXT NOT NULL DEFAULT '{}',
                 inventory_slots INTEGER NOT NULL DEFAULT 20,
+                owned_worlds_json TEXT NOT NULL DEFAULT '[]',
+                accessible_worlds_json TEXT NOT NULL DEFAULT '[]',
                 permission_level TEXT NOT NULL DEFAULT 'Player',
                 name_color TEXT NOT NULL DEFAULT '#FFFFFF',
                 is_banned INTEGER NOT NULL DEFAULT 0,
@@ -128,6 +299,8 @@ def initialize_db() -> None:
                 gems INTEGER NOT NULL DEFAULT 0,
                 inventory_json TEXT NOT NULL DEFAULT '{}',
                 inventory_slots INTEGER NOT NULL DEFAULT 20,
+                owned_worlds_json TEXT NOT NULL DEFAULT '[]',
+                accessible_worlds_json TEXT NOT NULL DEFAULT '[]',
                 permission_level TEXT NOT NULL DEFAULT 'Player',
                 name_color TEXT NOT NULL DEFAULT '#FFFFFF',
                 is_banned INTEGER NOT NULL DEFAULT 0,
@@ -162,6 +335,10 @@ def initialize_db() -> None:
             conn.execute("ALTER TABLE users ADD COLUMN inventory_json TEXT NOT NULL DEFAULT '{}' ")
         if "inventory_slots" not in user_columns:
             conn.execute("ALTER TABLE users ADD COLUMN inventory_slots INTEGER NOT NULL DEFAULT 20")
+        if "owned_worlds_json" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN owned_worlds_json TEXT NOT NULL DEFAULT '[]'")
+        if "accessible_worlds_json" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN accessible_worlds_json TEXT NOT NULL DEFAULT '[]'")
         if "news_seen_revision" not in user_columns:
             conn.execute("ALTER TABLE users ADD COLUMN news_seen_revision TEXT NOT NULL DEFAULT ''")
         for column, definition in (
@@ -181,6 +358,10 @@ def initialize_db() -> None:
             conn.execute("ALTER TABLE guest_profiles ADD COLUMN inventory_json TEXT NOT NULL DEFAULT '{}' ")
         if "inventory_slots" not in guest_columns:
             conn.execute("ALTER TABLE guest_profiles ADD COLUMN inventory_slots INTEGER NOT NULL DEFAULT 20")
+        if "owned_worlds_json" not in guest_columns:
+            conn.execute("ALTER TABLE guest_profiles ADD COLUMN owned_worlds_json TEXT NOT NULL DEFAULT '[]'")
+        if "accessible_worlds_json" not in guest_columns:
+            conn.execute("ALTER TABLE guest_profiles ADD COLUMN accessible_worlds_json TEXT NOT NULL DEFAULT '[]'")
         if "news_seen_revision" not in guest_columns:
             conn.execute("ALTER TABLE guest_profiles ADD COLUMN news_seen_revision TEXT NOT NULL DEFAULT ''")
         for column, definition in (
@@ -238,6 +419,18 @@ def initialize_db() -> None:
                 """
             )
             conn.execute("DROP TABLE sbox_profiles_legacy")
+
+        sbox_columns = {
+            str(row["name"]).lower()
+            for row in conn.execute("PRAGMA table_info(sbox_profiles)").fetchall()
+        }
+        if "owned_worlds_json" not in sbox_columns:
+            conn.execute("ALTER TABLE sbox_profiles ADD COLUMN owned_worlds_json TEXT NOT NULL DEFAULT '[]'")
+        if "accessible_worlds_json" not in sbox_columns:
+            conn.execute("ALTER TABLE sbox_profiles ADD COLUMN accessible_worlds_json TEXT NOT NULL DEFAULT '[]'")
+
+        _rebuild_profile_world_lists(conn)
+        conn.execute("DROP TABLE IF EXISTS profile_world_access")
 
 
 def get_profile_access(profile_type: str, profile_id: int) -> dict[str, Any] | None:

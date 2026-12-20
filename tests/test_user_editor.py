@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import contextmanager
+import json
 import sqlite3
 import tempfile
 import time
@@ -124,7 +125,73 @@ class UserEditorTests(unittest.TestCase):
         self.assertEqual(by_name["Pixel Player"]["profileType"], "sbox")
         self.assertEqual(by_name["Pixel Player"]["accountType"], "s&box")
         self.assertEqual(by_name["Pixel Player"]["lastLoginAt"], 330)
+        self.assertTrue(result["canEditRoles"])
         self.assertTrue(result["canEditProfileData"])
+
+    def test_profile_world_lists_backfill_and_track_owner_and_admin_roles(self) -> None:
+        owner_id = self.create_user("world_owner")
+        admin_profile = player_data.get_or_create_sbox_profile("76561198000000020", "world_admin")
+        lock = {
+            "owner_key": f"user:{owner_id}",
+            "admins": [{
+                "profile_key": f"sbox:{admin_profile['id']}",
+                "username": "Builder",
+            }],
+        }
+        with player_data.get_db() as conn:
+            conn.execute(
+                """
+                CREATE TABLE profile_world_access (
+                    profile_type TEXT NOT NULL,
+                    profile_id INTEGER NOT NULL,
+                    world_name TEXT NOT NULL,
+                    access_role TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                INSERT INTO worlds (name, width, height, tiles_json, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                ("legacy_world", 1, 1, json.dumps({"world_lock": lock}), 1, 1),
+            )
+
+        player_data.initialize_db()
+        with player_data.get_db() as conn:
+            table = conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+                ("profile_world_access",),
+            ).fetchone()
+        self.assertIsNone(table)
+        with player_data.get_db() as conn:
+            owner_profile = conn.execute(
+                "SELECT owned_worlds_json, accessible_worlds_json FROM users WHERE id = ?",
+                (owner_id,),
+            ).fetchone()
+            admin_profile_row = conn.execute(
+                "SELECT owned_worlds_json, accessible_worlds_json FROM sbox_profiles WHERE id = ?",
+                (admin_profile["id"],),
+            ).fetchone()
+        self.assertEqual(json.loads(owner_profile["owned_worlds_json"]), ["legacy_world"])
+        self.assertEqual(json.loads(owner_profile["accessible_worlds_json"]), [])
+        self.assertEqual(json.loads(admin_profile_row["owned_worlds_json"]), [])
+        self.assertEqual(json.loads(admin_profile_row["accessible_worlds_json"]), ["legacy_world"])
+
+        player_data.sync_profile_world_lists(
+            "legacy_world", None, previous_world_lock=lock
+        )
+        with player_data.get_db() as conn:
+            owner_profile = conn.execute(
+                "SELECT owned_worlds_json, accessible_worlds_json FROM users WHERE id = ?",
+                (owner_id,),
+            ).fetchone()
+            admin_profile_row = conn.execute(
+                "SELECT owned_worlds_json, accessible_worlds_json FROM sbox_profiles WHERE id = ?",
+                (admin_profile["id"],),
+            ).fetchone()
+        self.assertEqual(json.loads(owner_profile["owned_worlds_json"]), [])
+        self.assertEqual(json.loads(admin_profile_row["accessible_worlds_json"]), [])
 
     def test_registration_and_login_record_last_login(self) -> None:
         user_id = self.create_user("existing_user")
@@ -183,6 +250,46 @@ class UserEditorTests(unittest.TestCase):
             )
         self.assertEqual((row["gems"], row["inventory_slots"]), (640, 32))
         self.assertEqual(row["inventory_json"], '{"block:1":4}')
+
+    def test_admin_can_assign_owner_role_to_a_non_owner_profile(self) -> None:
+        user_id = self.create_user("new_owner")
+        payload = pixelverse_app.UserEditorSaveBody(permissionLevel="Owner")
+        actor = {"permission_level": "Admin", "profile_type": "user", "profile_id": 999}
+
+        with patch.object(pixelverse_app, "get_editor_actor", return_value=actor):
+            result = asyncio.run(
+                pixelverse_app.save_user_editor_profile(
+                    "user",
+                    user_id,
+                    payload,
+                    self.request,
+                )
+            )
+
+        self.assertEqual(result["profile"]["permissionLevel"], "Owner")
+        with player_data.get_db() as conn:
+            row = conn.execute(
+                "SELECT permission_level FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+        self.assertEqual(row["permission_level"], "Owner")
+
+    def test_moderator_can_assign_roles_to_player_profiles(self) -> None:
+        user_id = self.create_user("promoted_player")
+        payload = pixelverse_app.UserEditorSaveBody(permissionLevel="Owner")
+        actor = {"permission_level": "Mod", "profile_type": "user", "profile_id": 88}
+
+        with patch.object(pixelverse_app, "get_editor_actor", return_value=actor):
+            result = asyncio.run(
+                pixelverse_app.save_user_editor_profile(
+                    "user",
+                    user_id,
+                    payload,
+                    self.request,
+                )
+            )
+
+        self.assertEqual(result["profile"]["permissionLevel"], "Owner")
 
     def test_owner_can_edit_profile_and_banned_users_cannot_log_in(self) -> None:
         user_id = self.create_user("alice")

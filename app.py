@@ -642,6 +642,264 @@ def permission_rank(permission_level: str) -> int:
         return 0
 
 
+def world_profile_key(profile_type: str, profile_id: int) -> str:
+    return f"{profile_type}:{profile_id}"
+
+
+def get_world_role(world: dict[str, Any], player: dict[str, Any]) -> str:
+    lock = world.get("world_lock")
+    if not isinstance(lock, dict):
+        return "player"
+
+    profile_key = str(player.get("profile_key") or "")
+    if profile_key and profile_key == lock.get("owner_key"):
+        return "owner"
+    if profile_key and any(
+        str(admin.get("profile_key") or "") == profile_key
+        for admin in lock.get("admins", [])
+        if isinstance(admin, dict)
+    ):
+        return "admin"
+    if permission_rank(str(player.get("permission_level", "Player"))) >= permission_rank("Admin"):
+        return "server_admin"
+    return "public" if lock.get("public_access") is True else "player"
+
+
+def can_edit_world(world: dict[str, Any], player: dict[str, Any]) -> bool:
+    lock = world.get("world_lock")
+    if not isinstance(lock, dict):
+        return True
+    return lock.get("public_access") is True or get_world_role(world, player) in {"owner", "admin"}
+
+
+def can_manage_world_lock(world: dict[str, Any], player: dict[str, Any]) -> bool:
+    return get_world_role(world, player) == "owner"
+
+
+async def deny_world_edit(websocket: WebSocket, player: dict[str, Any], message: str) -> None:
+    now = time.time()
+    if now - float(player.get("_last_world_edit_denial", 0)) < 1:
+        return
+    player["_last_world_edit_denial"] = now
+    await ws_send(websocket, {"type": "system_message", "message": message})
+
+
+def serialize_world_lock(world: dict[str, Any]) -> dict[str, Any] | None:
+    lock = world.get("world_lock")
+    if not isinstance(lock, dict):
+        return None
+    active_names = {
+        str(player.get("profile_key") or ""): str(player.get("username") or "Player")
+        for player in world.get("players", {}).values()
+        if isinstance(player, dict) and player.get("profile_key")
+    }
+    return {
+        "x": int(lock["x"]),
+        "y": int(lock["y"]),
+        "ownerName": active_names.get(
+            str(lock.get("owner_key") or ""),
+            str(lock.get("owner_name") or "Player"),
+        ),
+        "admins": [
+            active_names.get(
+                str(admin.get("profile_key") or ""),
+                str(admin.get("username") or "Player"),
+            )
+            for admin in lock.get("admins", [])
+            if isinstance(admin, dict)
+        ],
+        "adminProfiles": [
+            {
+                "profileKey": str(admin.get("profile_key") or ""),
+                "username": active_names.get(
+                    str(admin.get("profile_key") or ""),
+                    str(admin.get("username") or "Player"),
+                ),
+            }
+            for admin in lock.get("admins", [])
+            if isinstance(admin, dict) and admin.get("profile_key")
+        ],
+        "publicAccess": lock.get("public_access") is True,
+    }
+
+
+def get_world_lock_block_ids() -> set[int]:
+    refresh_block_definitions_if_changed()
+    return {
+        block_id
+        for block_id, block in BLOCKS_BY_ID.items()
+        if str(block.get("BLOCK_TYPE", "")).strip().upper() == "WORLD_LOCK"
+    }
+
+
+def get_world_lock_block_id() -> int | None:
+    block_ids = get_world_lock_block_ids()
+    return min(block_ids) if block_ids else None
+
+
+def is_world_lock_block(block_id: int) -> bool:
+    return block_id in get_world_lock_block_ids()
+
+
+def claim_world_lock_block(
+    world: dict[str, Any],
+    x: int,
+    y: int,
+    player: dict[str, Any],
+    block_id: int | None = None,
+) -> bool:
+    if isinstance(world.get("world_lock"), dict):
+        return False
+
+    block_ids = get_world_lock_block_ids()
+    block_id = min(block_ids) if block_id is None and block_ids else block_id
+    width = int(world.get("width", 0))
+    height = int(world.get("height", 0))
+    foreground = world.get("foreground")
+    background = world.get("background")
+    if (
+        block_id is None
+        or block_id not in block_ids
+        or not isinstance(foreground, list)
+        or x < 0
+        or x >= width
+        or y < 0
+        or y >= height
+        or len(foreground) != width * height
+        or (isinstance(background, list) and len(background) != width * height)
+    ):
+        return False
+
+    lock_index = y * width + x
+    for tiles in (foreground, background):
+        if not isinstance(tiles, list):
+            continue
+        if any(tile_id in block_ids for index, tile_id in enumerate(tiles) if index != lock_index):
+            return False
+
+    foreground[lock_index] = block_id
+    if isinstance(background, list) and background[lock_index] in block_ids:
+        background[lock_index] = 0
+    world["world_lock"] = {
+        "x": x,
+        "y": y,
+        "owner_key": str(player.get("profile_key") or ""),
+        "owner_name": str(player.get("username") or "Player"),
+        "admins": [],
+        "public_access": False,
+    }
+    return True
+
+
+def synchronize_world_lock_block(world: dict[str, Any]) -> bool:
+    lock = world.get("world_lock")
+    block_ids = get_world_lock_block_ids()
+    if not block_ids:
+        return False
+
+    foreground = world.get("foreground")
+    background = world.get("background")
+    if not isinstance(foreground, list):
+        return False
+
+    try:
+        width = int(world["width"])
+        height = int(world["height"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    if (
+        width <= 0
+        or height <= 0
+        or len(foreground) != width * height
+        or (isinstance(background, list) and len(background) != width * height)
+    ):
+        return False
+
+    changed = False
+    if not isinstance(lock, dict):
+        lock_index = next((i for i, tile_id in enumerate(foreground) if tile_id in block_ids), None)
+        if lock_index is not None:
+            lock_x, lock_y = lock_index % width, lock_index // width
+        elif isinstance(background, list):
+            lock_index = next((i for i, tile_id in enumerate(background) if tile_id in block_ids), None)
+            if lock_index is None:
+                return False
+            lock_x, lock_y = lock_index % width, lock_index // width
+        else:
+            return False
+        world["world_lock"] = {
+            "x": lock_x,
+            "y": lock_y,
+            "owner_key": "",
+            "owner_name": "World Lock",
+            "admins": [],
+            "public_access": False,
+        }
+        lock = world["world_lock"]
+        changed = True
+
+    try:
+        x = int(lock["x"])
+        y = int(lock["y"])
+    except (KeyError, TypeError, ValueError):
+        return False
+
+    if (
+        x < 0
+        or x >= width
+        or y < 0
+        or y >= height
+    ):
+        return False
+
+    lock_index = y * width + x
+    foreground_tile = foreground[lock_index]
+    background_tile = background[lock_index] if isinstance(background, list) else None
+    lock_block_id = (
+        foreground_tile
+        if foreground_tile in block_ids
+        else background_tile
+        if background_tile in block_ids
+        else min(block_ids)
+    )
+    for index, tile_id in enumerate(foreground):
+        if index != lock_index and tile_id in block_ids:
+            foreground[index] = 0
+            changed = True
+    if isinstance(background, list):
+        for index, tile_id in enumerate(background):
+            if tile_id in block_ids:
+                background[index] = 0
+                changed = True
+    if foreground[lock_index] != lock_block_id:
+        foreground[lock_index] = lock_block_id
+        changed = True
+    return changed
+
+
+def update_world_player_roles(world: dict[str, Any]) -> list[dict[str, Any]]:
+    updates = []
+    for player in world.get("players", {}).values():
+        if not isinstance(player, dict):
+            continue
+        role = get_world_role(world, player)
+        name_color = {
+            "owner": "#22c55e",
+            "admin": "#86efac",
+        }.get(role, str(player.get("profile_name_color") or "#FFFFFF"))
+        player["world_role"] = role
+        player["name_color"] = name_color
+        updates.append({
+            "type": "player_profile_updated",
+            "id": player.get("id"),
+            "username": player.get("username", "player"),
+            "nameColor": name_color,
+            "permissionLevel": player.get("permission_level", "Player"),
+            "worldRole": role,
+        })
+    return updates
+
+
 def require_owner_editor_actor(request: Request) -> dict[str, Any]:
     actor = get_editor_actor(request)
     if permission_rank(actor["permission_level"]) < permission_rank("Owner"):
@@ -912,6 +1170,7 @@ def get_user_editor_profiles(request: Request) -> dict[str, Any]:
         "actorPermissionLevel": actor["permission_level"],
         "actorProfileType": actor.get("profile_type"),
         "actorProfileId": actor.get("profile_id"),
+        "canEditRoles": permission_rank(actor["permission_level"]) >= permission_rank("Mod"),
         "canEditProfileData": detailed,
     }
 
@@ -940,7 +1199,6 @@ async def save_user_editor_profile(
         raise HTTPException(status_code=403, detail="You cannot modify a profile at or above your permission level")
     if actor_rank == permission_rank("Mod"):
         if any(value is not None for value in (
-            payload.permissionLevel,
             payload.nameColor,
             payload.gems,
             payload.inventorySlots,
@@ -954,8 +1212,6 @@ async def save_user_editor_profile(
     if payload.permissionLevel is not None:
         if payload.permissionLevel not in PERMISSION_LEVELS:
             raise HTTPException(status_code=400, detail="Invalid permission level")
-        if permission_rank(payload.permissionLevel) > actor_rank:
-            raise HTTPException(status_code=403, detail="You cannot grant a permission level above your own")
         updates["permission_level"] = payload.permissionLevel
     if payload.nameColor is not None:
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", payload.nameColor):
@@ -995,14 +1251,16 @@ async def save_user_editor_profile(
             continue
         world = world_cache.get(str(client.get("world_name") or ""))
         player = world.get("players", {}).get(client["id"]) if world else None
-        if player:
+        if player is not None and world is not None:
+            player["username"] = str(updated_row["username"])
             player.update({
                 "permission_level": str(updated_row["permission_level"] or "Player"),
-                "name_color": str(updated_row["name_color"] or "#FFFFFF"),
+                "profile_name_color": str(updated_row["name_color"] or "#FFFFFF"),
                 "gems": int(updated_row["gems"] or 0),
                 "inventory_slots": int(updated_row["inventory_slots"] or 20),
                 "inventory": inventory,
             })
+            profile_updates = update_world_player_roles(world)
             await ws_send(client["ws"], {
                 "type": "gems_update",
                 "gems": player["gems"],
@@ -1015,17 +1273,8 @@ async def save_user_editor_profile(
                 "type": "inventory_slots",
                 "inventorySlots": player["inventory_slots"],
             })
-            if world:
-                await broadcast_to_world(
-                    world,
-                    {
-                        "type": "player_profile_updated",
-                        "id": client["id"],
-                        "username": str(updated_row["username"]),
-                        "nameColor": player["name_color"],
-                        "permissionLevel": player["permission_level"],
-                    },
-                )
+            for profile_update in profile_updates:
+                await broadcast_to_world(world, profile_update)
         if bool(updated_row["is_banned"]):
             await leave_world(client, world_cache)
             await client["ws"].close(code=4003, reason="Account banned")
@@ -1234,6 +1483,15 @@ async def save_world_editor_data(payload: SaveWorldEditorBody) -> dict[str, Any]
     updated_world["height"] = payload.height
     updated_world["foreground"] = payload.foreground
     updated_world["background"] = payload.background
+    if isinstance(updated_world.get("world_lock"), dict):
+        updated_world["world_lock"]["x"] = min(
+            max(0, int(updated_world["world_lock"].get("x", 0))),
+            payload.width - 1,
+        )
+        updated_world["world_lock"]["y"] = min(
+            max(0, int(updated_world["world_lock"].get("y", 0))),
+            payload.height - 1,
+        )
     previous_door = sanitize_door(world.get("door"), world["width"], world["height"])
     updated_world["door"] = sanitize_door(
         {"x": payload.door.x, "y": payload.door.y} if payload.door else world.get("door"),
@@ -1251,6 +1509,8 @@ async def save_world_editor_data(payload: SaveWorldEditorBody) -> dict[str, Any]
     }
 
     enforce_bedrock_under_door(updated_world, previous_door=previous_door)
+    synchronize_world_lock_block(updated_world)
+    update_world_player_roles(updated_world)
 
     entity_events: list[dict[str, Any]] = []
     for change in payload.entityChanges:
@@ -1268,8 +1528,17 @@ async def save_world_editor_data(payload: SaveWorldEditorBody) -> dict[str, Any]
             "foreground": updated_world["foreground"],
             "background": updated_world["background"],
             "door": updated_world["door"],
+            "worldLock": serialize_world_lock(updated_world),
             "players": [
-                {"id": player["id"], "username": player["username"], "x": player["x"], "y": player["y"]}
+                {
+                    "id": player["id"],
+                    "username": player["username"],
+                    "nameColor": player.get("name_color", "#FFFFFF"),
+                    "permissionLevel": player.get("permission_level", "Player"),
+                    "worldRole": player.get("world_role", "player"),
+                    "x": player["x"],
+                    "y": player["y"],
+                }
                 for player in updated_world["players"].values()
             ],
         },
@@ -1897,6 +2166,25 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                 await leave_world(client, world_cache)
 
                 world = get_world(str(msg.get("world", "start")))
+                if synchronize_world_lock_block(world):
+                    lock = world.get("world_lock")
+                    lock_x = int(lock["x"])
+                    lock_y = int(lock["y"])
+                    lock_index = lock_y * world["width"] + lock_x
+                    await schedule_world_save(world["name"])
+                    for update in update_world_player_roles(world):
+                        await broadcast_to_world(world, update)
+                    await broadcast_to_world(
+                        world,
+                        {
+                            "type": "tile_updated",
+                            "x": lock_x,
+                            "y": lock_y,
+                            "tile": world["foreground"][lock_index],
+                            "foreground": world["foreground"][lock_index],
+                            "background": world["background"][lock_index],
+                        },
+                    )
                 client["username"] = str(auth_user.get("username", "player"))
                 client["user_id"] = profile_identity[1] if profile_identity[0] == "user" else None
                 client["guest_profile_id"] = profile_identity[1] if profile_identity[0] == "guest" else None
@@ -1950,6 +2238,8 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     "username": client["username"],
                     "permission_level": profile_access["permission_level"],
                     "name_color": profile_access["name_color"],
+                    "profile_name_color": profile_access["name_color"],
+                    "profile_key": world_profile_key(profile_identity[0], profile_identity[1]),
                     "x": spawn_x,
                     "y": spawn_y,
                     "facing_x": 1,
@@ -1960,6 +2250,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     "noclip_enabled": False,
                     "ws": websocket,
                 }
+                update_world_player_roles(world)
 
                 # notify other clients already in the world that a new player has joined
                 await broadcast_to_world(
@@ -1969,8 +2260,9 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                         "player": {
                             "id": client_id,
                             "username": client["username"],
-                            "nameColor": profile_access["name_color"],
+                            "nameColor": world["players"][client_id]["name_color"],
                             "permissionLevel": profile_access["permission_level"],
+                            "worldRole": world["players"][client_id]["world_role"],
                             "x": spawn_x,
                             "y": spawn_y,
                         },
@@ -1995,12 +2287,14 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                             "weather": int(world.get("weather", 1)),
                             "bio": str(world.get("bio", "")),
                             "createdAt": int(world.get("created_at", 0)),
+                            "worldLock": serialize_world_lock(world),
                             "players": [
                                 {
                                     "id": p["id"],
                                     "username": p["username"],
                                     "nameColor": p.get("name_color", "#FFFFFF"),
                                     "permissionLevel": p.get("permission_level", "Player"),
+                                    "worldRole": p.get("world_role", "player"),
                                     "x": p["x"],
                                     "y": p["y"],
                                 }
@@ -2059,6 +2353,141 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
 
             world = world_cache.get(world_name)
             if not world:
+                continue
+
+            if msg_type == "world_lock_place":
+                player = world["players"].get(client_id)
+                if not isinstance(player, dict):
+                    continue
+                if isinstance(world.get("world_lock"), dict):
+                    await ws_send(websocket, {"type": "system_message", "message": "This world already has a World Lock."})
+                    continue
+
+                try:
+                    lock_x = int(msg.get("x"))
+                    lock_y = int(msg.get("y"))
+                except (TypeError, ValueError):
+                    await ws_send(websocket, {"type": "system_message", "message": "Choose a valid tile for the World Lock."})
+                    continue
+                if lock_x < 0 or lock_x >= world["width"] or lock_y < 0 or lock_y >= world["height"]:
+                    continue
+
+                if not claim_world_lock_block(world, lock_x, lock_y, player):
+                    message = (
+                        "This world already has a World Lock."
+                        if get_world_lock_block_ids()
+                        else "World Lock block type is not configured."
+                    )
+                    await ws_send(websocket, {"type": "system_message", "message": message})
+                    continue
+                for cleared in clear_tile_damage(world, lock_x, lock_y, None):
+                    await broadcast_to_world(
+                        world,
+                        {
+                            "type": "tile_damage_clear",
+                            "x": int(cleared["x"]),
+                            "y": int(cleared["y"]),
+                            "layer": str(cleared["layer"]),
+                        },
+                    )
+                profile_updates = update_world_player_roles(world)
+                await schedule_world_save(world["name"])
+                lock_index = lock_y * world["width"] + lock_x
+                await broadcast_to_world(
+                    world,
+                    {
+                        "type": "tile_updated",
+                        "x": lock_x,
+                        "y": lock_y,
+                        "tile": world["foreground"][lock_index],
+                        "foreground": world["foreground"][lock_index],
+                        "background": world["background"][lock_index],
+                    },
+                )
+                await broadcast_to_world(world, {
+                    "type": "world_lock_updated",
+                    "worldLock": serialize_world_lock(world),
+                })
+                for update in profile_updates:
+                    await broadcast_to_world(world, update)
+                continue
+
+            if msg_type == "world_lock_update":
+                player = world["players"].get(client_id)
+                lock = world.get("world_lock")
+                if not isinstance(player, dict) or not isinstance(lock, dict):
+                    continue
+                if not can_manage_world_lock(world, player):
+                    await ws_send(websocket, {"type": "system_message", "message": "Only the World Lock owner can change its settings."})
+                    continue
+
+                target_id = str(msg.get("grantPlayerId") or "").strip()
+                remove_admin_key = str(msg.get("removeAdminKey") or "").strip()
+                if target_id and remove_admin_key:
+                    await ws_send(websocket, {"type": "system_message", "message": "Choose either grant or remove World Lock access."})
+                    continue
+
+                target = None
+                target_key = ""
+                if target_id:
+                    target = world["players"].get(target_id)
+                    if not isinstance(target, dict):
+                        await ws_send(websocket, {"type": "system_message", "message": "That player is no longer in this world."})
+                        continue
+                    target_key = str(target.get("profile_key") or "")
+                    if not target_key or target_key == lock.get("owner_key"):
+                        await ws_send(websocket, {"type": "system_message", "message": "That player already has World Lock access."})
+                        continue
+
+                admins = lock.get("admins")
+                if not isinstance(admins, list):
+                    admins = []
+                if remove_admin_key and (
+                    remove_admin_key == str(lock.get("owner_key") or "")
+                    or not any(
+                        isinstance(admin, dict)
+                        and str(admin.get("profile_key") or "") == remove_admin_key
+                        for admin in admins
+                    )
+                ):
+                    await ws_send(websocket, {"type": "system_message", "message": "That World Lock admin was not found."})
+                    continue
+
+                if "publicAccess" in msg:
+                    if not isinstance(msg["publicAccess"], bool):
+                        await ws_send(websocket, {"type": "system_message", "message": "Invalid public access setting."})
+                        continue
+                    lock["public_access"] = msg["publicAccess"]
+
+                if target is not None:
+                    if not any(
+                        isinstance(admin, dict) and admin.get("profile_key") == target_key
+                        for admin in admins
+                    ):
+                        admins.append({
+                            "profile_key": target_key,
+                            "username": str(target.get("username") or "Player"),
+                        })
+                    lock["admins"] = admins
+
+                if remove_admin_key:
+                    lock["admins"] = [
+                        admin
+                        for admin in admins
+                        if not (
+                            isinstance(admin, dict)
+                            and str(admin.get("profile_key") or "") == remove_admin_key
+                        )
+                    ]
+
+                profile_updates = update_world_player_roles(world)
+                await schedule_world_save(world["name"])
+                await broadcast_to_world(world, {
+                    "type": "world_lock_updated",
+                    "worldLock": serialize_world_lock(world),
+                })
+                for update in profile_updates:
+                    await broadcast_to_world(world, update)
                 continue
 
             if msg_type == "respawn":
@@ -2428,7 +2857,13 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                 player = world["players"].get(client_id)
                 if not isinstance(player, dict):
                     continue
+                if not can_edit_world(world, player):
+                    await deny_world_edit(websocket, player, "This world is locked. Only the owner or world admins can build here.")
+                    continue
                 creative_action = bool(msg.get("creative", False))
+                world_lock_block_ids = get_world_lock_block_ids()
+                world_lock_changed = False
+                world_lock_profile_updates: list[dict[str, Any]] = []
                 changed_tiles: set[tuple[int, int]] = set()
                 placement_consumes_inventory = False
                 placement_inventory: dict[str, int] | None = None
@@ -2591,6 +3026,20 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     if target_tile <= 0:
                         continue
 
+                    lock = world.get("world_lock")
+                    if (
+                        target_tile in world_lock_block_ids
+                        and isinstance(lock, dict)
+                        and lock.get("x") == x
+                        and lock.get("y") == y
+                        and not can_manage_world_lock(world, player)
+                    ):
+                        await ws_send(websocket, {
+                            "type": "system_message",
+                            "message": "Only the World Lock owner can break this lock.",
+                        })
+                        continue
+
                     if not is_breakable(target_tile):
                         continue
 
@@ -2604,6 +3053,17 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                             world["foreground"][index] = 0
                         else:
                             world["background"][index] = 0
+
+                        lock = world.get("world_lock")
+                        if (
+                            broken_tile_id in world_lock_block_ids
+                            and isinstance(lock, dict)
+                            and lock.get("x") == x
+                            and lock.get("y") == y
+                        ):
+                            world["world_lock"] = None
+                            world_lock_changed = True
+                            world_lock_profile_updates = update_world_player_roles(world)
 
                         clear_tile_damage(world, x, y, target_layer)
                         updated = True
@@ -2689,6 +3149,9 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     tile = max(0, tile)
                     if tile <= 0:
                         continue
+                    if tile in world_lock_block_ids and isinstance(world.get("world_lock"), dict):
+                        await ws_send(websocket, {"type": "system_message", "message": "This world already has a World Lock."})
+                        continue
 
                     if not creative_action:
                         place_item_type = normalize_item_type(msg.get("itemType", msg.get("item_type", "block")), "block")
@@ -2759,6 +3222,14 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                 if not updated:
                     continue
 
+                if action != "break" and tile in world_lock_block_ids:
+                    if not claim_world_lock_block(world, x, y, player, block_id=tile):
+                        world["foreground"][index] = 0
+                        await ws_send(websocket, {"type": "system_message", "message": "This world already has a World Lock."})
+                        continue
+                    world_lock_changed = True
+                    world_lock_profile_updates = update_world_player_roles(world)
+
                 if placement_consumes_inventory and placement_inventory is not None and placement_inventory_key:
                     next_block_count = placement_inventory_count - 1
                     if next_block_count <= 0:
@@ -2812,6 +3283,16 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                             "background": world["background"][changed_index],
                         },
                     )
+                if world_lock_changed:
+                    await broadcast_to_world(
+                        world,
+                        {
+                            "type": "world_lock_updated",
+                            "worldLock": serialize_world_lock(world),
+                        },
+                    )
+                    for update in world_lock_profile_updates:
+                        await broadcast_to_world(world, update)
                 continue
 
             if msg_type == "plant_seed":
@@ -2833,6 +3314,9 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
 
                 player = world["players"].get(client_id)
                 if not isinstance(player, dict):
+                    continue
+                if not can_edit_world(world, player):
+                    await deny_world_edit(websocket, player, "This world is locked. Only the owner or world admins can build here.")
                     continue
                 creative_planting = bool(msg.get("creative", False))
 

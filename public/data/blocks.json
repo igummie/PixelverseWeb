@@ -1001,6 +1001,28 @@
       "BREAKABLE": true,
       "DROP_SELF": true,
       "DROP_SELF_CHANCE": 1
+    },
+    {
+      "ITEM_ID": 67,
+      "ITEM_TYPE": "block",
+      "ID": 67,
+      "NAME": "World Lock",
+      "BLOCK_TYPE": "WORLD_LOCK",
+      "ATLAS_ID": "blocks1",
+      "ATLAS_TEXTURE": {
+        "x": 128,
+        "y": 64,
+        "w": 64,
+        "h": 64
+      },
+      "TOUGHNESS": 10,
+      "GEM_CHANCE": 0,
+      "GEM_AMOUNT": 0,
+      "GEM_AMOUNT_VAR": 0,
+      "PLACEABLE": true,
+      "BREAKABLE": true,
+      "DROP_SELF": true,
+      "DROP_SELF_CHANCE": 1
     }
   ]
 }
