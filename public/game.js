@@ -2815,11 +2815,20 @@ function drawWorldLock() {
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `${size}px "Segoe UI Emoji", sans-serif`;
-  ctx.fillText("🔒", x, y);
-  if (state.worldEditOverlay && canManageWorldLock()) {
-    ctx.font = `${Math.max(14, size * 0.78)}px "Segoe UI Emoji", sans-serif`;
-    ctx.fillText("🔧", x + size * 0.55, y - size * 0.75);
+  if (state.worldEditOverlay && canManageWorldLock() && state.utilityAtlas?.complete) {
+    const iconSize = Math.max(14, size * 0.78);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      state.utilityAtlas,
+      0,
+      0,
+      32,
+      32,
+      x + size * 0.55 - iconSize / 2,
+      y - size * 0.75 - iconSize / 2,
+      iconSize,
+      iconSize,
+    );
   }
   ctx.restore();
 }

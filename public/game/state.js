@@ -34,6 +34,7 @@ export const state = {
   weatherDefs: new Map(),
   inventorySeeds: new Map(),
   atlases: new Map(),
+  utilityAtlas: null,
   seedDropSpriteCache: new Map(),
   treeSpriteCache: new Map(),
   texture47: new Map(),

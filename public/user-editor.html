@@ -170,8 +170,6 @@
           </header>
           <div class="deleteDialogBody">
             <p>Target: <strong id="deleteTargetName"></strong></p>
-            <label for="deletePin">Deletion PIN</label>
-            <input id="deletePin" type="password" inputmode="numeric" autocomplete="off" required />
             <p id="deleteError" class="errorText" role="alert"></p>
           </div>
           <footer class="deleteDialogActions">
@@ -192,13 +190,30 @@
           </header>
           <div class="deleteDialogBody">
             <p id="guestPurgeSummary"></p>
-            <label for="guestPurgePin">Deletion PIN</label>
-            <input id="guestPurgePin" type="password" inputmode="numeric" autocomplete="off" required />
             <p id="guestPurgeError" class="errorText" role="alert"></p>
           </div>
           <footer class="deleteDialogActions">
             <button id="cancelGuestPurgeBtn" class="secondary" type="button">Cancel</button>
             <button id="confirmGuestPurgeBtn" class="deleteAccountButton" type="submit">Purge matching guests</button>
+          </footer>
+        </form>
+      </dialog>
+
+      <dialog id="userEditorPinDialog" class="deleteDialog" aria-labelledby="userEditorPinTitle">
+        <form id="userEditorPinForm">
+          <header class="deleteDialogHeader">
+            <div>
+              <h2 id="userEditorPinTitle">Unlock User Editor</h2>
+              <p class="hint">Enter the user editor PIN to access profile details and role assignments.</p>
+            </div>
+          </header>
+          <div class="deleteDialogBody">
+            <label for="userEditorPin">User editor PIN</label>
+            <input id="userEditorPin" type="password" autocomplete="off" required />
+            <p id="userEditorPinError" class="errorText" role="alert"></p>
+          </div>
+          <footer class="deleteDialogActions">
+            <button id="unlockUserEditorBtn" type="submit">Unlock editor</button>
           </footer>
         </form>
       </dialog>
@@ -226,7 +241,6 @@
       const deleteDialog = document.getElementById("deleteDialog");
       const deleteForm = document.getElementById("deleteForm");
       const deleteTargetName = document.getElementById("deleteTargetName");
-      const deletePin = document.getElementById("deletePin");
       const deleteError = document.getElementById("deleteError");
       const confirmDeleteBtn = document.getElementById("confirmDeleteBtn");
       const guestPurgeSection = document.getElementById("guestPurgeSection");
@@ -237,9 +251,13 @@
       const guestPurgeDialog = document.getElementById("guestPurgeDialog");
       const guestPurgeForm = document.getElementById("guestPurgeForm");
       const guestPurgeSummary = document.getElementById("guestPurgeSummary");
-      const guestPurgePin = document.getElementById("guestPurgePin");
       const guestPurgeError = document.getElementById("guestPurgeError");
       const confirmGuestPurgeBtn = document.getElementById("confirmGuestPurgeBtn");
+      const userEditorPinDialog = document.getElementById("userEditorPinDialog");
+      const userEditorPinForm = document.getElementById("userEditorPinForm");
+      const userEditorPinInput = document.getElementById("userEditorPin");
+      const userEditorPinError = document.getElementById("userEditorPinError");
+      const unlockUserEditorBtn = document.getElementById("unlockUserEditorBtn");
       const status = document.getElementById("status");
       const slotDialog = document.getElementById("slotDialog");
       const slotDialogTitle = document.getElementById("slotDialogTitle");
@@ -275,12 +293,17 @@
       let itemDefinitionsLoaded = false;
       let editingSlot = null;
       let selectedItem = null;
+      let userEditorPin = "";
       const rank = { Player: 0, Mod: 1, Admin: 2, Owner: 3 };
 
       async function requestJson(url, options = {}) {
         const response = await fetch(url, {
           ...options,
-          headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+          headers: {
+            "Content-Type": "application/json",
+            ...(userEditorPin ? { "X-Pixelverse-User-Editor-Pin": userEditorPin } : {}),
+            ...(options.headers || {}),
+          },
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
@@ -470,10 +493,20 @@
       }
 
       async function loadItemDefinitions() {
-        const data = await requestJson("/api/tools/seeds/editor-data");
-        blocksById = new Map((data.blocks || []).map((block) => [Number(block.ITEM_ID ?? block.ID), block]));
-        seedsById = new Map((data.seeds || []).map((seed) => [Number(seed.ITEM_ID ?? seed.SEED_ID), seed]));
-        const atlases = data.atlases || [];
+        const [blockData, seedData] = await Promise.all([
+          requestJson("/data/blocks.json"),
+          requestJson("/data/seeds.json"),
+        ]);
+        blocksById = new Map((blockData.blocks || []).map((block) => [Number(block.ITEM_ID ?? block.ID), block]));
+        seedsById = new Map((seedData.seeds || []).map((seed) => [Number(seed.ITEM_ID ?? seed.SEED_ID), seed]));
+        const atlasesById = new Map();
+        for (const atlas of [...(blockData.atlases || []), ...(seedData.atlases || [])]) {
+          const atlasId = atlas?.ATLAS_ID;
+          if (atlasId == null) continue;
+          const key = `${typeof atlasId}:${atlasId}`;
+          if (!atlasesById.has(key)) atlasesById.set(key, atlas);
+        }
+        const atlases = Array.from(atlasesById.values());
         const imageResults = await Promise.all(atlases.map((atlas) => new Promise((resolve) => {
           const key = String(atlas?.ATLAS_ID ?? "").toLowerCase();
           if (!key || !atlas?.SRC) {
@@ -697,22 +730,18 @@
             : "Enter the deletion PIN to permanently delete this profile. Active sessions will be disconnected.";
         isBanned.checked = profile.isBanned;
         const actorRank = rank[actorPermissionLevel] ?? 0;
-        const targetRank = rank[profile.permissionLevel] ?? 0;
-        const canManageTarget = actorPermissionLevel === "Owner"
-          || (actorPermissionLevel === "Admin" && targetRank < rank.Owner)
-          || (actorPermissionLevel === "Mod" && targetRank < rank.Mod);
-        canManageCurrentProfile = canEditProfileData && canManageTarget;
-        const canModerateTarget = canManageTarget && actorRank >= rank.Mod;
+        canManageCurrentProfile = canEditProfileData;
+        const canModerateTarget = actorRank >= rank.Mod;
         roleFields.hidden = !canEditRoles;
         accountFields.hidden = !canEditProfileData;
         inventorySection.hidden = !canEditProfileData;
-        permissionLevel.disabled = !canEditRoles || !canManageTarget;
+        permissionLevel.disabled = !canEditRoles;
         isBanned.disabled = !canModerateTarget;
         kickBtn.disabled = !canModerateTarget || !profile.online;
         inventorySlots.disabled = !canManageCurrentProfile;
         saveBtn.disabled = true;
         for (const field of accountFields.querySelectorAll("input, select")) {
-          field.disabled = !canEditProfileData || !canManageTarget;
+          field.disabled = !canEditProfileData;
         }
         if (canEditRoles) {
           permissionLevel.replaceChildren();
@@ -806,6 +835,28 @@
         if (actorPermissionLevel === "Owner") refreshGuestPurgePreview();
       }
 
+      userEditorPinForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        userEditorPin = userEditorPinInput.value;
+        unlockUserEditorBtn.disabled = true;
+        userEditorPinError.textContent = "";
+        try {
+          await loadProfiles();
+          userEditorPinDialog.close();
+          userEditorPinInput.value = "";
+        } catch (error) {
+          userEditorPin = "";
+          userEditorPinError.textContent = error.message;
+          userEditorPinInput.focus();
+        } finally {
+          unlockUserEditorBtn.disabled = false;
+        }
+      });
+      userEditorPinDialog.addEventListener("cancel", (event) => event.preventDefault());
+      window.addEventListener("pagehide", () => {
+        userEditorPin = "";
+      });
+
       document.getElementById("reloadBtn").addEventListener("click", () => {
         loadProfiles().catch((error) => { status.textContent = error.message; });
       });
@@ -847,7 +898,10 @@
       saveBtn.addEventListener("click", async () => {
         const profile = currentProfile();
         if (!profile) return;
-        const payload = { isBanned: isBanned.checked };
+        const payload = {};
+        if (!isBanned.disabled) {
+          payload.isBanned = isBanned.checked;
+        }
         if (canEditRoles) {
           payload.permissionLevel = permissionLevel.value;
         }
@@ -908,15 +962,12 @@
         const profile = currentProfile();
         if (!canDeleteProfile(profile)) return;
         deleteTargetName.textContent = `${profile.username} · ${profile.accountType}`;
-        deletePin.value = "";
         deleteError.textContent = "";
         deleteDialog.showModal();
-        deletePin.focus();
       });
       document.getElementById("closeDeleteDialogBtn").addEventListener("click", () => deleteDialog.close());
       document.getElementById("cancelDeleteBtn").addEventListener("click", () => deleteDialog.close());
       deleteDialog.addEventListener("close", () => {
-        deletePin.value = "";
         deleteError.textContent = "";
         confirmDeleteBtn.disabled = false;
       });
@@ -929,12 +980,10 @@
         try {
           await requestJson(`/api/tools/users/${profile.profileType}/${profile.id}`, {
             method: "DELETE",
-            body: JSON.stringify({ pin: deletePin.value }),
           });
         } catch (error) {
           deleteError.textContent = error.message;
           confirmDeleteBtn.disabled = false;
-          deletePin.focus();
           return;
         }
 
@@ -967,15 +1016,12 @@
         }
         if (purgePreviewCount <= 0) return;
         guestPurgeSummary.textContent = `Delete ${purgePreviewCount} offline regular guest${purgePreviewCount === 1 ? "" : "s"} not connected to the server for at least ${days} days?`;
-        guestPurgePin.value = "";
         guestPurgeError.textContent = "";
         guestPurgeDialog.showModal();
-        guestPurgePin.focus();
       });
       document.getElementById("closeGuestPurgeDialogBtn").addEventListener("click", () => guestPurgeDialog.close());
       document.getElementById("cancelGuestPurgeBtn").addEventListener("click", () => guestPurgeDialog.close());
       guestPurgeDialog.addEventListener("close", () => {
-        guestPurgePin.value = "";
         guestPurgeError.textContent = "";
         confirmGuestPurgeBtn.disabled = false;
       });
@@ -995,13 +1041,11 @@
             body: JSON.stringify({
               inactiveDays: days,
               expectedCount: purgePreviewCount,
-              pin: guestPurgePin.value,
             }),
           });
         } catch (error) {
           guestPurgeError.textContent = error.message;
           confirmGuestPurgeBtn.disabled = false;
-          guestPurgePin.focus();
           return;
         }
 
@@ -1014,10 +1058,7 @@
         }
       });
 
-      loadProfiles().catch((error) => {
-        status.textContent = error.message;
-        profileTitle.textContent = "Unable to load profiles";
-      });
+      userEditorPinDialog.showModal();
       loadItemDefinitions().catch((error) => {
         console.error("Could not load User Editor item definitions", error);
         status.textContent = `Could not load item definitions: ${error.message}`;

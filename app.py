@@ -160,7 +160,7 @@ EVENTS_PATH = PUBLIC_DIR / "data" / "events.json"
 NEWS_PATH = PUBLIC_DIR / "data" / "news.json"
 SPLICES_PATH = PUBLIC_DIR / "data" / "splices.json"
 DEV_TOOLS_PIN = os.getenv("PIXELVERSE_DEV_PIN", "2468").strip()
-USER_DELETE_PIN = os.getenv("PIXELVERSE_USER_DELETE_PIN", "0000").strip()
+USER_DELETE_PIN = os.getenv("PIXELVERSE_USER_DELETE_PIN", "").strip()
 DEV_TOOLS_SESSION_SECRET = os.getenv("PIXELVERSE_DEV_SESSION_SECRET", secrets.token_hex(32)).encode("utf-8")
 DEV_TOOLS_SESSION_COOKIE = "pixelverse_dev_tools"
 DEV_TOOLS_SESSION_SECONDS = 60 * 60
@@ -562,14 +562,9 @@ class UserEditorSaveBody(BaseModel):
     isBanned: StrictBool | None = None
 
 
-class UserEditorDeleteBody(BaseModel):
-    pin: str = Field(min_length=1, max_length=32)
-
-
 class PurgeGuestProfilesBody(BaseModel):
     inactiveDays: StrictInt = Field(ge=1, le=36500)
     expectedCount: StrictInt = Field(ge=0, le=10_000_000)
-    pin: str = Field(min_length=1, max_length=32)
 
 
 def make_dev_tools_session(expires_at: int) -> str:
@@ -916,6 +911,13 @@ def valid_user_delete_pin(pin: str) -> bool:
     )
 
 
+def require_user_editor_pin(request: Request) -> None:
+    if not USER_DELETE_PIN:
+        raise HTTPException(status_code=503, detail="User editor PIN is not configured")
+    if not valid_user_delete_pin(request.headers.get("x-pixelverse-user-editor-pin", "")):
+        raise HTTPException(status_code=403, detail="Incorrect user editor PIN")
+
+
 def regular_guest_purge_candidates(inactive_days: int, *, now: int | None = None) -> tuple[int, list[int]]:
     current_time = int(time.time()) if now is None else int(now)
     cutoff = current_time - inactive_days * 24 * 60 * 60
@@ -1034,10 +1036,12 @@ async def protect_dev_tools(request: Request, call_next):
     is_editor_api = path.startswith("api/tools/") and path != "api/tools/dev-access"
     if (is_editor_page or is_editor_api) and not has_dev_tools_access(request):
         is_user_editor = path == "user-editor.html" or path.startswith("api/tools/users")
-        required_level = "Mod" if is_user_editor else "Admin"
         profile = get_request_profile_access(request)
+        if is_user_editor and profile:
+            return await call_next(request)
+        required_level = "Admin"
         actual_level = profile[1]["permission_level"] if profile else ""
-        if permission_rank(actual_level) < permission_rank(required_level):
+        if not profile or permission_rank(actual_level) < permission_rank(required_level):
             if is_editor_page:
                 return RedirectResponse(f"/?devTools=1&returnTo=/{path}", status_code=303)
             status_code = 401 if not profile else 403
@@ -1135,8 +1139,8 @@ def load_user_editor_profile(profile_type: str, profile_id: int) -> Any:
 
 @app.get("/api/tools/users")
 def get_user_editor_profiles(request: Request) -> dict[str, Any]:
+    require_user_editor_pin(request)
     actor = get_editor_actor(request)
-    detailed = permission_rank(actor["permission_level"]) >= permission_rank("Admin")
     with get_db() as conn:
         users = conn.execute(
             "SELECT id, username, gems, inventory_json, inventory_slots, permission_level, name_color, is_banned, last_login_at FROM users ORDER BY username COLLATE NOCASE"
@@ -1157,11 +1161,11 @@ def get_user_editor_profiles(request: Request) -> dict[str, Any]:
         ).fetchall()
 
     profiles = [
-        user_editor_profile_payload(row, "user", detailed=detailed) for row in users
+        user_editor_profile_payload(row, "user", detailed=True) for row in users
     ] + [
-        user_editor_profile_payload(row, "guest", detailed=detailed) for row in guests
+        user_editor_profile_payload(row, "guest", detailed=True) for row in guests
     ] + [
-        user_editor_profile_payload(row, "sbox", detailed=detailed) for row in sbox_profiles
+        user_editor_profile_payload(row, "sbox", detailed=True) for row in sbox_profiles
     ]
     profiles.sort(key=lambda profile: (profile["username"].casefold(), profile["profileType"], profile["id"]))
     return {
@@ -1170,8 +1174,8 @@ def get_user_editor_profiles(request: Request) -> dict[str, Any]:
         "actorPermissionLevel": actor["permission_level"],
         "actorProfileType": actor.get("profile_type"),
         "actorProfileId": actor.get("profile_id"),
-        "canEditRoles": permission_rank(actor["permission_level"]) >= permission_rank("Mod"),
-        "canEditProfileData": detailed,
+        "canEditRoles": True,
+        "canEditProfileData": True,
     }
 
 
@@ -1182,31 +1186,15 @@ async def save_user_editor_profile(
     payload: UserEditorSaveBody,
     request: Request,
 ) -> dict[str, Any]:
+    require_user_editor_pin(request)
     actor = get_editor_actor(request)
     actor_rank = permission_rank(actor["permission_level"])
     if profile_id <= 0:
         raise HTTPException(status_code=404, detail="Profile not found")
 
-    row = load_user_editor_profile(profile_type, profile_id)
-    target_role = str(row["permission_level"] or "Player")
-    if target_role not in PERMISSION_LEVELS:
-        target_role = "Player"
-    target_rank = permission_rank(target_role)
-    if (
-        (actor_rank == permission_rank("Mod") and target_rank >= permission_rank("Mod"))
-        or (actor_rank == permission_rank("Admin") and target_rank >= permission_rank("Owner"))
-    ):
-        raise HTTPException(status_code=403, detail="You cannot modify a profile at or above your permission level")
-    if actor_rank == permission_rank("Mod"):
-        if any(value is not None for value in (
-            payload.nameColor,
-            payload.gems,
-            payload.inventorySlots,
-            payload.inventory,
-        )):
-            raise HTTPException(status_code=403, detail="Mods may only change ban status")
-    elif actor_rank < permission_rank("Admin"):
-        raise HTTPException(status_code=403, detail="Insufficient permission")
+    load_user_editor_profile(profile_type, profile_id)
+    if payload.isBanned is not None and actor_rank < permission_rank("Mod"):
+        raise HTTPException(status_code=403, detail="Mods or higher are required to change ban status")
 
     updates: dict[str, Any] = {}
     if payload.permissionLevel is not None:
@@ -1281,7 +1269,7 @@ async def save_user_editor_profile(
 
     return {
         "ok": True,
-        "profile": user_editor_profile_payload(updated_row, profile_type, detailed=actor_rank >= permission_rank("Admin")),
+        "profile": user_editor_profile_payload(updated_row, profile_type, detailed=True),
     }
 
 
@@ -1289,12 +1277,10 @@ async def save_user_editor_profile(
 async def delete_user_editor_profile(
     profile_type: str,
     profile_id: int,
-    payload: UserEditorDeleteBody,
     request: Request,
 ) -> dict[str, Any]:
+    require_user_editor_pin(request)
     actor = require_owner_editor_actor(request)
-    if not valid_user_delete_pin(payload.pin):
-        raise HTTPException(status_code=403, detail="Incorrect deletion PIN")
     if profile_id <= 0:
         raise HTTPException(status_code=404, detail="Profile not found")
 
@@ -1325,6 +1311,7 @@ async def delete_user_editor_profile(
 
 @app.get("/api/tools/users/guest-purge-preview")
 def preview_inactive_guest_purge(request: Request, inactiveDays: int = 30) -> dict[str, Any]:
+    require_user_editor_pin(request)
     require_owner_editor_actor(request)
     if inactiveDays < 1 or inactiveDays > 36500:
         raise HTTPException(status_code=422, detail="Inactive days must be between 1 and 36,500")
@@ -1341,9 +1328,8 @@ def purge_inactive_guest_profiles(
     payload: PurgeGuestProfilesBody,
     request: Request,
 ) -> dict[str, Any]:
+    require_user_editor_pin(request)
     require_owner_editor_actor(request)
-    if not valid_user_delete_pin(payload.pin):
-        raise HTTPException(status_code=403, detail="Incorrect deletion PIN")
 
     cutoff, eligible_ids = regular_guest_purge_candidates(payload.inactiveDays)
     if len(eligible_ids) != payload.expectedCount:
@@ -1375,6 +1361,7 @@ def purge_inactive_guest_profiles(
 
 @app.post("/api/tools/users/{profile_type}/{profile_id}/kick")
 async def kick_user_editor_profile(profile_type: str, profile_id: int, request: Request) -> dict[str, Any]:
+    require_user_editor_pin(request)
     actor = get_editor_actor(request)
     row = load_user_editor_profile(profile_type, profile_id)
     target_role = str(row["permission_level"] or "Player")
@@ -1956,7 +1943,11 @@ def get_public_cache_headers(safe_path: str) -> dict[str, str]:
     lower = safe_path.lower()
 
     # Keep HTML and bundle entrypoint fresh so deployments propagate quickly.
-    if lower == "index.html" or lower == "build/game.bundle.js":
+    if lower in {
+        "index.html",
+        "build/game.bundle.js",
+        "assets/atlases/utility_atlas.png",
+    }:
         return {"Cache-Control": "no-cache"}
 
     # Heavily cache static assets and JSON data consumed by the bundle.

@@ -158,6 +158,7 @@ export function createAssetsLoaderController({ state, settings, elements, callba
     state.treeSpriteCache.clear();
     state.texture47.clear();
     state.crackAtlases = [];
+    state.utilityAtlas = null;
 
     const atlasSpecsById = new Map();
 
@@ -205,7 +206,7 @@ export function createAssetsLoaderController({ state, settings, elements, callba
       }
     }
 
-    const totalAssets = atlasSpecs.length + CRACK_ATLAS_SRCS.length + texture47AtlasIds.size;
+    const totalAssets = atlasSpecs.length + 1 + CRACK_ATLAS_SRCS.length + texture47AtlasIds.size;
     let loadedAssets = 0;
     const reportAssetProgress = (label) => {
       loadedAssets += 1;
@@ -223,6 +224,9 @@ export function createAssetsLoaderController({ state, settings, elements, callba
       });
       reportAssetProgress(`atlas ${key}`);
     }
+
+    state.utilityAtlas = await loadImage("/assets/atlases/utility_atlas.png");
+    reportAssetProgress("utility atlas");
 
     for (const block of data.blocks || []) {
       const blockId = Number(block?.ITEM_ID ?? block?.ID);

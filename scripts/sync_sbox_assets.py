@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import shutil
+import struct
 import sys
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -15,6 +16,9 @@ PUBLIC_ROOT = WEB_ROOT / "public"
 DEFAULT_SBOX_PROJECT = Path(r"D:\SBox\pixelverse")
 ATLAS_EXTENSIONS = {".png", ".svg"}
 TEXTURE47_EXTENSIONS = {".png"}
+UTILITY_ATLAS_FILENAME = "utility_atlas.png"
+UTILITY_ATLAS_MIN_WIDTH = 160
+UTILITY_ATLAS_MIN_HEIGHT = 32
 
 
 def read_json(path: Path) -> dict[str, Any]:
@@ -133,6 +137,31 @@ def validate_catalog(public_root: Path) -> tuple[list[str], list[str]]:
     texture47_source_dir = public_root / "assets" / "texture47"
     blocks_path = public_root / "data" / "blocks.json"
     seeds_path = public_root / "data" / "seeds.json"
+
+    utility_atlas_path = atlas_source_dir / UTILITY_ATLAS_FILENAME
+    if not utility_atlas_path.is_file():
+        errors.append(
+            f"Required utility atlas image {UTILITY_ATLAS_FILENAME!r} does not exist."
+        )
+    else:
+        with utility_atlas_path.open("rb") as atlas_file:
+            header = atlas_file.read(24)
+        if (
+            len(header) < 24
+            or header[:8] != b"\x89PNG\r\n\x1a\n"
+            or header[12:16] != b"IHDR"
+        ):
+            errors.append(
+                f"Utility atlas {UTILITY_ATLAS_FILENAME!r} must be a valid PNG."
+            )
+        else:
+            width, height = struct.unpack(">II", header[16:24])
+            if width < UTILITY_ATLAS_MIN_WIDTH or height < UTILITY_ATLAS_MIN_HEIGHT:
+                errors.append(
+                    f"Utility atlas {UTILITY_ATLAS_FILENAME!r} must be at least "
+                    f"{UTILITY_ATLAS_MIN_WIDTH}x{UTILITY_ATLAS_MIN_HEIGHT} "
+                    "to contain five 32x32 slots."
+                )
 
     blocks_payload = read_json(blocks_path)
     seeds_payload = read_json(seeds_path)

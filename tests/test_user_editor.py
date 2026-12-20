@@ -24,6 +24,9 @@ class UserEditorTests(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.db_path_patch = patch.object(player_data, "DB_PATH", Path(self.temp_dir.name) / "game.db")
         self.db_path_patch.start()
+        self.user_editor_pin = "test-user-editor-pin"
+        self.user_editor_pin_patch = patch.object(pixelverse_app, "USER_DELETE_PIN", self.user_editor_pin)
+        self.user_editor_pin_patch.start()
         self.connection_patch = patch.object(player_data, "get_db", self.open_database)
         self.connection_patch.start()
         self.app_connection_patch = patch.object(pixelverse_app, "get_db", self.open_database)
@@ -37,7 +40,9 @@ class UserEditorTests(unittest.TestCase):
             "path": "/api/tools/users",
             "raw_path": b"/api/tools/users",
             "query_string": b"",
-            "headers": [],
+            "headers": [
+                (b"x-pixelverse-user-editor-pin", self.user_editor_pin.encode()),
+            ],
             "server": ("testserver", 80),
             "client": ("testclient", 1234),
         })
@@ -45,8 +50,14 @@ class UserEditorTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.app_connection_patch.stop()
         self.connection_patch.stop()
+        self.user_editor_pin_patch.stop()
         self.db_path_patch.stop()
         self.temp_dir.cleanup()
+
+    def request_with_editor_pin(self, pin: str) -> Request:
+        scope = dict(self.request.scope)
+        scope["headers"] = [(b"x-pixelverse-user-editor-pin", pin.encode())]
+        return Request(scope)
 
     @contextmanager
     def open_database(self):
@@ -343,8 +354,7 @@ class UserEditorTests(unittest.TestCase):
                 asyncio.run(pixelverse_app.delete_user_editor_profile(
                     "user",
                     user_id,
-                    pixelverse_app.UserEditorDeleteBody(pin="wrong"),
-                    self.request,
+                    self.request_with_editor_pin("wrong"),
                 ))
             self.assertEqual(error.exception.status_code, 403)
             with player_data.get_db() as conn:
@@ -353,7 +363,6 @@ class UserEditorTests(unittest.TestCase):
             result = asyncio.run(pixelverse_app.delete_user_editor_profile(
                 "user",
                 user_id,
-                pixelverse_app.UserEditorDeleteBody(pin="0000"),
                 self.request,
             ))
 
@@ -371,7 +380,6 @@ class UserEditorTests(unittest.TestCase):
             result = asyncio.run(pixelverse_app.delete_user_editor_profile(
                 "guest",
                 guest_id,
-                pixelverse_app.UserEditorDeleteBody(pin="0000"),
                 self.request,
             ))
 
@@ -423,18 +431,18 @@ class UserEditorTests(unittest.TestCase):
 
             with self.assertRaises(HTTPException) as error:
                 pixelverse_app.purge_inactive_guest_profiles(
-                    pixelverse_app.PurgeGuestProfilesBody(inactiveDays=30, expectedCount=2, pin="incorrect"),
-                    self.request,
+                    pixelverse_app.PurgeGuestProfilesBody(inactiveDays=30, expectedCount=2),
+                    self.request_with_editor_pin("incorrect"),
                 )
             self.assertEqual(error.exception.status_code, 403)
             with self.assertRaises(HTTPException) as error:
                 pixelverse_app.purge_inactive_guest_profiles(
-                    pixelverse_app.PurgeGuestProfilesBody(inactiveDays=30, expectedCount=3, pin="0000"),
+                    pixelverse_app.PurgeGuestProfilesBody(inactiveDays=30, expectedCount=3),
                     self.request,
                 )
             self.assertEqual(error.exception.status_code, 409)
             result = pixelverse_app.purge_inactive_guest_profiles(
-                pixelverse_app.PurgeGuestProfilesBody(inactiveDays=30, expectedCount=2, pin="0000"),
+                pixelverse_app.PurgeGuestProfilesBody(inactiveDays=30, expectedCount=2),
                 self.request,
             )
 
@@ -500,7 +508,6 @@ class UserEditorTests(unittest.TestCase):
                 asyncio.run(pixelverse_app.delete_user_editor_profile(
                     "user",
                     player_id,
-                    pixelverse_app.UserEditorDeleteBody(pin="0000"),
                     self.request,
                 ))
             self.assertEqual(error.exception.status_code, 403)
@@ -509,7 +516,7 @@ class UserEditorTests(unittest.TestCase):
             self.assertEqual(error.exception.status_code, 403)
             with self.assertRaises(HTTPException) as error:
                 pixelverse_app.purge_inactive_guest_profiles(
-                    pixelverse_app.PurgeGuestProfilesBody(inactiveDays=30, expectedCount=0, pin="0000"),
+                    pixelverse_app.PurgeGuestProfilesBody(inactiveDays=30, expectedCount=0),
                     self.request,
                 )
             self.assertEqual(error.exception.status_code, 403)
@@ -523,7 +530,6 @@ class UserEditorTests(unittest.TestCase):
                 asyncio.run(pixelverse_app.delete_user_editor_profile(
                     "user",
                     owner_id,
-                    pixelverse_app.UserEditorDeleteBody(pin="0000"),
                     self.request,
                 ))
             self.assertEqual(error.exception.status_code, 403)
@@ -531,38 +537,52 @@ class UserEditorTests(unittest.TestCase):
             self.assertIsNotNone(conn.execute("SELECT id FROM users WHERE id = ?", (player_id,)).fetchone())
             self.assertIsNotNone(conn.execute("SELECT id FROM users WHERE id = ?", (owner_id,)).fetchone())
 
-    def test_admin_cannot_modify_owner_and_mod_can_only_moderate_lower_roles(self) -> None:
+    def test_user_editor_pin_allows_guest_to_edit_owner_and_assign_roles(self) -> None:
         owner_id = self.create_user("Owner", permission_level="Owner")
-        player_id = self.create_user("Player")
-        admin = {"permission_level": "Admin", "profile_type": "user", "profile_id": 88}
-        with patch.object(pixelverse_app, "get_editor_actor", return_value=admin):
+        guest_actor = {"permission_level": "Player", "profile_type": "guest", "profile_id": 77}
+        with patch.object(pixelverse_app, "get_editor_actor", return_value=guest_actor):
+            with self.assertRaises(HTTPException) as error:
+                pixelverse_app.get_user_editor_profiles(
+                    self.request_with_editor_pin("wrong")
+                )
+            self.assertEqual(error.exception.status_code, 403)
+            with patch.object(pixelverse_app, "USER_DELETE_PIN", ""):
+                with self.assertRaises(HTTPException) as error:
+                    pixelverse_app.get_user_editor_profiles(self.request)
+                self.assertEqual(error.exception.status_code, 503)
+
+            listing = pixelverse_app.get_user_editor_profiles(self.request)
+            self.assertTrue(listing["canEditRoles"])
+            self.assertTrue(listing["canEditProfileData"])
             with self.assertRaises(HTTPException) as error:
                 asyncio.run(pixelverse_app.save_user_editor_profile(
                     "user",
                     owner_id,
-                    pixelverse_app.UserEditorSaveBody(gems=100),
-                    self.request,
-                ))
-        self.assertEqual(error.exception.status_code, 403)
-
-        moderator = {"permission_level": "Mod", "profile_type": "user", "profile_id": 77}
-        with patch.object(pixelverse_app, "get_editor_actor", return_value=moderator):
-            with self.assertRaises(HTTPException) as error:
-                asyncio.run(pixelverse_app.save_user_editor_profile(
-                    "user",
-                    player_id,
-                    pixelverse_app.UserEditorSaveBody(gems=100),
-                    self.request,
+                    pixelverse_app.UserEditorSaveBody(
+                        permissionLevel="Admin",
+                        gems=100,
+                        inventory={"block:1": 4, "seed:12": 3},
+                    ),
+                    self.request_with_editor_pin("wrong"),
                 ))
             self.assertEqual(error.exception.status_code, 403)
 
             result = asyncio.run(pixelverse_app.save_user_editor_profile(
                 "user",
-                player_id,
-                pixelverse_app.UserEditorSaveBody(isBanned=True),
+                owner_id,
+                pixelverse_app.UserEditorSaveBody(
+                    permissionLevel="Admin",
+                    gems=100,
+                    inventory={"block:1": 4, "seed:12": 3},
+                ),
                 self.request,
             ))
-        self.assertTrue(result["profile"]["isBanned"])
+        self.assertEqual(result["profile"]["permissionLevel"], "Admin")
+        self.assertEqual(result["profile"]["gems"], 100)
+        self.assertEqual(result["profile"]["inventory"], [
+            {"itemType": "block", "itemId": 1, "count": 4},
+            {"itemType": "seed", "itemId": 12, "count": 3},
+        ])
 
     def test_player_cannot_use_admin_commands(self) -> None:
         world = {
@@ -588,7 +608,7 @@ class UserEditorTests(unittest.TestCase):
         self.assertIn("requires Admin", denied["sender_message"])
         self.assertEqual(allowed["weather_change"], 2)
 
-    def test_editor_routes_require_the_matching_profile_rank(self) -> None:
+    def test_user_editor_page_requires_login_but_not_a_role_level(self) -> None:
         player_id = self.create_user("player")
         mod_id = self.create_user("moderator", "Mod")
         admin_id = self.create_user("admin", "Admin")
@@ -613,7 +633,7 @@ class UserEditorTests(unittest.TestCase):
             next_response,
         ))
 
-        self.assertEqual(player_response.status_code, 403)
+        self.assertEqual(player_response.status_code, 200)
         self.assertEqual(mod_user_editor.status_code, 200)
         self.assertEqual(mod_world_editor.status_code, 403)
         self.assertEqual(admin_world_editor.status_code, 200)

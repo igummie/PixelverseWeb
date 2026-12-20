@@ -224,7 +224,7 @@
   <rect
      width="128"
      height="128"
-     fill="#00000000"
+     fill="none"
      id="rect1" />
   <rect
      x="0"
