@@ -176,6 +176,7 @@ const doorWrenchClose = document.getElementById("doorWrenchClose");
 const doorEnterableFields = document.getElementById("doorEnterableFields");
 const doorWalkableFields = document.getElementById("doorWalkableFields");
 const doorIdInput = document.getElementById("doorIdInput");
+const doorLabelInput = document.getElementById("doorLabelInput");
 const doorTargetWorldInput = document.getElementById("doorTargetWorldInput");
 const doorTargetIdInput = document.getElementById("doorTargetIdInput");
 const doorWalkableInput = document.getElementById("doorWalkableInput");
@@ -711,6 +712,8 @@ function clearActiveWorldRuntimeState() {
   state.plantedTrees.clear();
   state.treeHintAnchor = null;
   state.treeHintTreeId = "";
+  state.doorLabelHintAnchor = null;
+  state.doorLabelHintTile = "";
   state.tileDamage.clear();
   state.players.clear();
   state.velocity.x = 0;
@@ -1434,6 +1437,69 @@ function maybeShowTreeGrowthHint(nowMs) {
   state.treeHintTreeId = nextTreeId;
 }
 
+function maybeShowDoorLabelHint(nowMs) {
+  const world = state.world;
+  const me = world && state.selfId ? state.players.get(state.selfId) : null;
+  const nearestDoor = worldUtils.getDoorLabelAtPlayerTile(world, me, state.blockDefs);
+  let anchor = state.doorLabelHintAnchor;
+  if (!nearestDoor) {
+    if (anchor?.bubbles?.length) {
+      const bubble = anchor.bubbles[0];
+      bubble.until = Math.min(Number(bubble.until) || nowMs, nowMs + TREE_HINT_FADE_OUT_MS);
+    }
+    state.doorLabelHintAnchor = null;
+    state.doorLabelHintTile = "";
+    return;
+  }
+
+  const nextTile = `${nearestDoor.tileX},${nearestDoor.tileY}`;
+  if (anchor && state.doorLabelHintTile !== nextTile) {
+    if (anchor.bubbles?.length) {
+      const oldBubble = anchor.bubbles[0];
+      oldBubble.until = Math.min(Number(oldBubble.until) || nowMs, nowMs + TREE_HINT_FADE_OUT_MS);
+    }
+    anchor = null;
+    state.doorLabelHintAnchor = null;
+  }
+
+  const anchorX = nearestDoor.tileX + 0.5;
+  const anchorY = nearestDoor.tileY - 0.1;
+  if (!anchor || !Array.isArray(anchor.bubbles)) {
+    anchor = {
+      x: anchorX,
+      y: anchorY,
+      bubbles: [
+        {
+          text: nearestDoor.label,
+          startedAt: nowMs,
+          until: nowMs + TREE_HINT_HOLD_MS,
+          fadeWindowMs: TREE_HINT_FADE_OUT_MS,
+        },
+      ],
+    };
+    state.doorLabelHintAnchor = anchor;
+    state.doorLabelHintTile = nextTile;
+    state.transientSystemBubbles.push(anchor);
+    return;
+  }
+
+  anchor.x = anchorX;
+  anchor.y = anchorY;
+  if (!anchor.bubbles[0]) {
+    anchor.bubbles[0] = {
+      text: nearestDoor.label,
+      startedAt: nowMs,
+      until: nowMs + TREE_HINT_HOLD_MS,
+      fadeWindowMs: TREE_HINT_FADE_OUT_MS,
+    };
+  } else {
+    anchor.bubbles[0].text = nearestDoor.label;
+    anchor.bubbles[0].until = nowMs + TREE_HINT_HOLD_MS;
+    anchor.bubbles[0].fadeWindowMs = TREE_HINT_FADE_OUT_MS;
+  }
+  state.doorLabelHintTile = nextTile;
+}
+
 function getTreeSprite(seed, part) {
   return assetsLoader.getTreeSprite(seed, part);
 }
@@ -1821,33 +1887,28 @@ function handleDoorTileClick(tileX, tileY) {
     return false;
   }
 
+  if (!canEditDoorSettings()) {
+    return true;
+  }
+
   const config = state.world.doorConfigs?.[index] || {};
-  const canEdit = canEditDoorSettings();
   activeDoorWrenchTile = { x: tileX, y: tileY, blockType };
   doorEnterableFields.classList.toggle("hidden", blockType !== "DOOR_ENTERABLE");
   doorWalkableFields.classList.toggle("hidden", blockType !== "DOOR_WALKABLE");
   doorIdInput.value = String(config.doorId || "");
+  doorLabelInput.value = String(config.label || "");
   doorTargetWorldInput.value = String(config.targetWorld || "");
   doorTargetIdInput.value = String(config.targetDoorId || "");
   doorWalkableInput.checked = config.walkable === true;
-  for (const input of [doorIdInput, doorTargetWorldInput, doorTargetIdInput, doorWalkableInput]) {
-    input.disabled = !canEdit;
+  for (const input of [doorIdInput, doorLabelInput, doorTargetWorldInput, doorTargetIdInput, doorWalkableInput]) {
+    input.disabled = false;
   }
-  doorWrenchSave.disabled = !canEdit;
+  doorWrenchSave.disabled = false;
   if (blockType === "DOOR_WALKABLE") {
     const accessHint = "Players with world access can always pass through. This setting only grants passage to everyone else.";
-    const permissionHint = canEdit
-      ? ""
-      : state.worldLock
-        ? "Only the world owner/admin can edit doors unless public access is enabled."
-        : "Place a World Lock before assigning door settings.";
-    doorWrenchPermission.textContent = [accessHint, permissionHint].filter(Boolean).join(" ");
+    doorWrenchPermission.textContent = accessHint;
   } else {
-    doorWrenchPermission.textContent = canEdit
-      ? "Door IDs are case-insensitive. Leave the destination door ID blank to use the world's main door."
-      : state.worldLock
-        ? "Only the world owner/admin can edit doors unless public access is enabled."
-        : "Place a World Lock before assigning door settings.";
+    doorWrenchPermission.textContent = "Door IDs are case-insensitive. Leave the destination door ID blank to use the world's main door.";
   }
   doorWrenchError.textContent = "";
   doorWrenchOverlay.classList.remove("hidden");
@@ -1871,6 +1932,7 @@ function saveDoorWrenchSettings() {
   };
   if (activeDoorWrenchTile.blockType === "DOOR_ENTERABLE") {
     payload.doorId = doorIdInput.value.trim();
+    payload.label = doorLabelInput.value.trim();
     payload.targetWorld = doorTargetWorldInput.value.trim();
     payload.targetDoorId = doorTargetIdInput.value.trim();
   } else {
@@ -2064,6 +2126,9 @@ function handleSocketMessage(msg) {
       player.worldRole = String(msg.worldRole || player.worldRole || "player");
       if (player.id === state.selfId) {
         pauseMenu.updateSkinColor();
+        if (!canEditDoorSettings()) {
+          closeDoorWrench();
+        }
       }
       renderWorldLockToolbar();
       renderWorldLockPlayerOptions();
@@ -2073,6 +2138,9 @@ function handleSocketMessage(msg) {
 
   if (msg.type === "world_lock_updated") {
     state.worldLock = msg.worldLock || null;
+    if (!canEditDoorSettings()) {
+      closeDoorWrench();
+    }
     renderWorldLockToolbar();
     renderWorldLockPlayerOptions();
     renderWorldLockAdminList();
@@ -2730,6 +2798,7 @@ function update() {
 
   updateRemotePlayersInterpolation(deltaSeconds);
   maybeShowTreeGrowthHint(now);
+  maybeShowDoorLabelHint(now);
 
   if (now - state.lastMoveSentAt > 33) {
     sendWs({ type: "player_move", x: state.me.x, y: state.me.y });
@@ -3076,27 +3145,54 @@ function drawWorldLock() {
   if (!lock) {
     return;
   }
-  const zoom = Math.max(0.0001, state.camera.zoom);
-  const x = (Number(lock.x) * TILE_SIZE - state.camera.x + TILE_SIZE * 0.5) * zoom;
-  const y = (Number(lock.y) * TILE_SIZE - state.camera.y + TILE_SIZE * 0.5) * zoom;
-  const size = Math.max(14, TILE_SIZE * zoom * 0.55);
   ctx.save();
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
   if (state.worldEditOverlay && canManageWorldLock() && state.utilityAtlas?.complete) {
-    const iconSize = Math.max(14, size * 0.78);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(
-      state.utilityAtlas,
-      0,
-      0,
-      32,
-      32,
-      x + size * 0.55 - iconSize / 2,
-      y - size * 0.75 - iconSize / 2,
-      iconSize,
-      iconSize,
-    );
+    drawWrenchOverlayAtTile(Number(lock.x), Number(lock.y), Math.max(0.0001, state.camera.zoom));
+  }
+  ctx.restore();
+}
+
+function drawWrenchOverlayAtTile(tileX, tileY, zoom) {
+  const centerX = (tileX * TILE_SIZE - state.camera.x + TILE_SIZE * 0.5) * zoom;
+  const centerY = (tileY * TILE_SIZE - state.camera.y + TILE_SIZE * 0.5) * zoom;
+  const tileSize = Math.max(14, TILE_SIZE * zoom * 0.55);
+  const iconSize = Math.max(14, tileSize * 0.78);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(
+    state.utilityAtlas,
+    0,
+    0,
+    32,
+    32,
+    centerX + tileSize * 0.55 - iconSize / 2,
+    centerY - tileSize * 0.75 - iconSize / 2,
+    iconSize,
+    iconSize,
+  );
+}
+
+function drawDoorWrenchOverlays() {
+  if (!state.world || !state.worldEditOverlay || !canEditDoorSettings() || !state.utilityAtlas?.complete) {
+    return;
+  }
+
+  const zoom = Math.max(0.0001, state.camera.zoom);
+  const cssW = canvas.clientWidth || canvas.width;
+  const cssH = canvas.clientHeight || canvas.height;
+  const startTileX = Math.max(0, Math.floor(state.camera.x / TILE_SIZE));
+  const startTileY = Math.max(0, Math.floor(state.camera.y / TILE_SIZE));
+  const endTileX = Math.min(state.world.width - 1, Math.ceil((state.camera.x + cssW / zoom) / TILE_SIZE));
+  const endTileY = Math.min(state.world.height - 1, Math.ceil((state.camera.y + cssH / zoom) / TILE_SIZE));
+
+  ctx.save();
+  for (let tileY = startTileY; tileY <= endTileY; tileY += 1) {
+    for (let tileX = startTileX; tileX <= endTileX; tileX += 1) {
+      const tileId = Number(state.world.foreground?.[tileY * state.world.width + tileX] || 0);
+      const blockType = String(state.blockDefs.get(tileId)?.BLOCK_TYPE || "").toUpperCase();
+      if (blockType === "DOOR_ENTERABLE" || blockType === "DOOR_WALKABLE") {
+        drawWrenchOverlayAtTile(tileX, tileY, zoom);
+      }
+    }
   }
   ctx.restore();
 }
@@ -3231,6 +3327,7 @@ function loop() {
       drawDamageOverlays();
       drawPlayers();
       drawWorldLock();
+      drawDoorWrenchOverlays();
       // render any weather layers marked IN_FRONT on top of everything
       drawWeather(true);
       drawDebugHitboxes();

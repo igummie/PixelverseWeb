@@ -104,6 +104,8 @@ export const state = {
   serverTimeOffsetMs: 0,
   treeHintAnchor: null,
   treeHintTreeId: "",
+  doorLabelHintAnchor: null,
+  doorLabelHintTile: "",
   reconnect: {
     active: false,
     attempt: 0,

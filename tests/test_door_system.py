@@ -9,6 +9,22 @@ with patch.object(player_data, "initialize_db"):
 
 
 class DoorSystemTests(unittest.TestCase):
+    def test_only_world_access_profiles_can_edit_door_settings_unless_public(self) -> None:
+        world = {
+            "world_lock": {
+                "owner_key": "owner",
+                "admins": [{"profile_key": "admin"}],
+                "public_access": False,
+            },
+        }
+
+        self.assertTrue(pixelverse_app.can_edit_door_settings(world, {"profile_key": "owner"}))
+        self.assertTrue(pixelverse_app.can_edit_door_settings(world, {"profile_key": "admin"}))
+        self.assertFalse(pixelverse_app.can_edit_door_settings(world, {"profile_key": "guest"}))
+
+        world["world_lock"]["public_access"] = True
+        self.assertTrue(pixelverse_app.can_edit_door_settings(world, {"profile_key": "guest"}))
+
     def test_block_storage_omits_redundant_item_type(self) -> None:
         block = compact_block_for_storage({
             "ID": 68,
@@ -62,13 +78,14 @@ class DoorSystemTests(unittest.TestCase):
             {
                 "0": {
                     "door_id": " EXIT ",
+                    "label": " Main Entrance ",
                     "target_world": "  NEXT  ",
                     "target_door_id": " ENTRY ",
                 },
                 "1": {"walkable": True},
+                "2": {"doorLabel": "L" * 60},
                 "bad": {"walkable": True},
                 "3": {"walkable": True},
-                "2": {},
             },
             width=3,
             height=1,
@@ -79,15 +96,24 @@ class DoorSystemTests(unittest.TestCase):
             {
                 0: {
                     "door_id": "EXIT",
+                    "label": "Main Entrance",
                     "target_world": "NEXT",
                     "target_door_id": "ENTRY",
                     "walkable": False,
                 },
                 1: {
                     "door_id": "",
+                    "label": "",
                     "target_world": "",
                     "target_door_id": "",
                     "walkable": True,
+                },
+                2: {
+                    "door_id": "",
+                    "label": "L" * 48,
+                    "target_world": "",
+                    "target_door_id": "",
+                    "walkable": False,
                 },
             },
         )
@@ -98,8 +124,8 @@ class DoorSystemTests(unittest.TestCase):
             "height": 1,
             "foreground": [68, 69, 1],
             "door_configs": {
-                0: {"door_id": "EXIT", "target_world": "NEXT", "target_door_id": "ENTRY", "walkable": True},
-                1: {"door_id": "STALE", "target_world": "OLD", "target_door_id": "OLD", "walkable": True},
+                0: {"door_id": "EXIT", "label": "Lobby", "target_world": "NEXT", "target_door_id": "ENTRY", "walkable": True},
+                1: {"door_id": "STALE", "label": "Walkway", "target_world": "OLD", "target_door_id": "OLD", "walkable": True},
                 2: {"door_id": "NOT_A_DOOR", "walkable": True},
             },
         }
@@ -117,10 +143,49 @@ class DoorSystemTests(unittest.TestCase):
         self.assertEqual(
             configs,
             {
-                0: {"door_id": "EXIT", "target_world": "NEXT", "target_door_id": "ENTRY", "walkable": False},
-                1: {"door_id": "", "target_world": "", "target_door_id": "", "walkable": True},
+                0: {"door_id": "EXIT", "label": "Lobby", "target_world": "NEXT", "target_door_id": "ENTRY", "walkable": False},
+                1: {"door_id": "", "label": "", "target_world": "", "target_door_id": "", "walkable": True},
             },
         )
+
+    def test_enterable_door_labels_survive_tile_updates_and_serialize(self) -> None:
+        world = {
+            "width": 1,
+            "height": 1,
+            "foreground": [68],
+            "door_configs": {
+                0: {
+                    "door_id": "LOBBY",
+                    "label": "Lobby",
+                    "target_world": "NEXT",
+                    "target_door_id": "ENTRY",
+                    "walkable": False,
+                },
+            },
+        }
+        with patch.dict(
+            pixelverse_app.BLOCKS_BY_ID,
+            {
+                68: {"BLOCK_TYPE": "DOOR_ENTERABLE"},
+                69: {"BLOCK_TYPE": "DOOR_WALKABLE"},
+            },
+            clear=True,
+        ):
+            self.assertFalse(pixelverse_app.update_door_config_for_tile(world, 0, 0))
+            self.assertEqual(
+                pixelverse_app.serialize_door_config(world["door_configs"][0]),
+                {
+                    "doorId": "LOBBY",
+                    "label": "Lobby",
+                    "targetWorld": "NEXT",
+                    "targetDoorId": "ENTRY",
+                    "walkable": False,
+                },
+            )
+
+            world["foreground"][0] = 69
+            self.assertTrue(pixelverse_app.update_door_config_for_tile(world, 0, 0))
+            self.assertEqual(world["door_configs"][0]["label"], "")
 
     def test_door_ids_resolve_case_insensitively_to_the_first_enterable_door(self) -> None:
         world = {

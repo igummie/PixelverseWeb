@@ -166,8 +166,7 @@
         </div>
         <div id="worldLockToolbar" class="worldLockToolbar hidden" aria-live="polite">
           <strong>World edit overlay</strong>
-          <span id="worldLockStatus">Press Tab to toggle this overlay.</span>
-          <span>Click a door in wrench mode (Tab), or right-click one at any time, to edit it.</span>
+          <span id="worldLockStatus">Press Tab to toggle this overlay.</span>z
           <button id="placeWorldLockBtn" type="button">Place World Lock</button>
         </div>
         <div id="inventoryOverlayRegion" class="inventoryOverlayRegion">
@@ -220,6 +219,10 @@
           <label class="doorWrenchField" for="doorIdInput">
             Door ID
             <input id="doorIdInput" type="text" maxlength="32" autocomplete="off" />
+          </label>
+          <label class="doorWrenchField" for="doorLabelInput">
+            Door label
+            <input id="doorLabelInput" type="text" maxlength="48" autocomplete="off" placeholder="e.g. Shop" />
           </label>
           <label class="doorWrenchField" for="doorTargetWorldInput">
             Destination world

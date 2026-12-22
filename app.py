@@ -753,6 +753,7 @@ def serialize_door_configs(world: dict[str, Any]) -> dict[str, dict[str, Any]]:
 def serialize_door_config(config: dict[str, Any]) -> dict[str, Any]:
     return {
         "doorId": str(config.get("door_id") or ""),
+        "label": str(config.get("label") or ""),
         "targetWorld": str(config.get("target_world") or ""),
         "targetDoorId": str(config.get("target_door_id") or ""),
         "walkable": config.get("walkable") is True,
@@ -777,6 +778,7 @@ def prune_world_door_configs(world: dict[str, Any]) -> dict[int, dict[str, Any]]
             retained[index] = {
                 **config,
                 "door_id": "",
+                "label": "",
                 "target_world": "",
                 "target_door_id": "",
             }
@@ -794,6 +796,7 @@ def update_door_config_for_tile(world: dict[str, Any], x: int, y: int) -> bool:
     existing = configs.get(index, {})
     normalized = {
         "door_id": str(existing.get("door_id") or "") if block_type == "DOOR_ENTERABLE" else "",
+        "label": str(existing.get("label") or "") if block_type == "DOOR_ENTERABLE" else "",
         "target_world": str(existing.get("target_world") or "") if block_type == "DOOR_ENTERABLE" else "",
         "target_door_id": str(existing.get("target_door_id") or "") if block_type == "DOOR_ENTERABLE" else "",
         "walkable": existing.get("walkable") is True if block_type == "DOOR_WALKABLE" else False,
@@ -2827,19 +2830,21 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                 configs = get_world_door_configs(world)
                 if block_type == "DOOR_ENTERABLE":
                     raw_door_id = msg.get("doorId", "")
+                    raw_label = msg.get("label", configs.get(door_index, {}).get("label", ""))
                     raw_target_world = msg.get("targetWorld", "")
                     raw_target_door_id = msg.get("targetDoorId", "")
                     if not all(
                         isinstance(value, str)
-                        for value in (raw_door_id, raw_target_world, raw_target_door_id)
+                        for value in (raw_door_id, raw_label, raw_target_world, raw_target_door_id)
                     ):
-                        await ws_send(websocket, {"type": "system_message", "message": "Door IDs and destination must be text."})
+                        await ws_send(websocket, {"type": "system_message", "message": "Door label, IDs, and destination must be text."})
                         continue
                     door_id = raw_door_id.strip()
+                    label = raw_label.strip()
                     target_world_input = raw_target_world.strip()
                     target_door_id = raw_target_door_id.strip()
-                    if len(door_id) > 32 or len(target_door_id) > 32 or len(target_world_input) > 24:
-                        await ws_send(websocket, {"type": "system_message", "message": "Door IDs are limited to 32 characters and world names to 24."})
+                    if len(door_id) > 32 or len(target_door_id) > 32 or len(target_world_input) > 24 or len(label) > 48:
+                        await ws_send(websocket, {"type": "system_message", "message": "Door IDs are limited to 32 characters, labels to 48, and world names to 24."})
                         continue
                     target_world = normalize_name(target_world_input) if target_world_input else ""
                     if target_world_input and not target_world:
@@ -2847,6 +2852,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                         continue
                     config = {
                         "door_id": door_id,
+                        "label": label,
                         "target_world": target_world,
                         "target_door_id": target_door_id,
                         "walkable": False,
@@ -2857,6 +2863,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                         continue
                     config = {
                         "door_id": "",
+                        "label": "",
                         "target_world": "",
                         "target_door_id": "",
                         "walkable": msg["walkable"],

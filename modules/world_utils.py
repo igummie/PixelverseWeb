@@ -1474,18 +1474,30 @@ def sanitize_door_configs(configs: Any, width: int, height: int) -> Dict[int, Di
             continue
 
         door_id = raw_config.get("door_id", raw_config.get("doorId", ""))
+        label = raw_config.get("label", raw_config.get("doorLabel", ""))
         target_world = raw_config.get("target_world", raw_config.get("targetWorld", ""))
         target_door_id = raw_config.get("target_door_id", raw_config.get("targetDoorId", ""))
-        if not all(isinstance(value, str) for value in (door_id, target_world, target_door_id)):
+        if not all(isinstance(value, str) for value in (door_id, label, target_world, target_door_id)):
             continue
         if not any(
             key in raw_config
-            for key in ("door_id", "doorId", "target_world", "targetWorld", "target_door_id", "targetDoorId", "walkable")
+            for key in (
+                "door_id",
+                "doorId",
+                "label",
+                "doorLabel",
+                "target_world",
+                "targetWorld",
+                "target_door_id",
+                "targetDoorId",
+                "walkable",
+            )
         ):
             continue
 
         sanitized[index] = {
             "door_id": door_id.strip()[:32],
+            "label": label.strip()[:48],
             "target_world": target_world.strip()[:24],
             "target_door_id": target_door_id.strip()[:32],
             "walkable": raw_config.get("walkable") is True,

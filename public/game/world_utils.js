@@ -1,5 +1,28 @@
 import {state} from "./state.js";
 
+export function getDoorLabelAtPlayerTile(world, player, blockDefs) {
+  if (!world || !player || !Array.isArray(world.foreground) || !blockDefs) {
+    return null;
+  }
+
+  const tileX = Math.floor(Number(player.x) + 0.36);
+  const tileY = Math.floor(Number(player.y) + 0.46);
+  if (!Number.isFinite(tileX) || !Number.isFinite(tileY) ||
+      tileX < 0 || tileX >= world.width || tileY < 0 || tileY >= world.height) {
+    return null;
+  }
+
+  const index = tileY * world.width + tileX;
+  const tileId = Number(world.foreground[index] || 0);
+  const block = blockDefs.get(tileId);
+  const label = String(world.doorConfigs?.[index]?.label || "").trim();
+  if (String(block?.BLOCK_TYPE || "").toUpperCase() !== "DOOR_ENTERABLE" || !label) {
+    return null;
+  }
+
+  return { tileX, tileY, label };
+}
+
 // wrappers around the worldRender instance stored in state
 export function isTexture47Block(block) {
   return state.worldRender?.isTexture47Block(block);
