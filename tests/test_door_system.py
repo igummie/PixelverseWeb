@@ -9,6 +9,15 @@ with patch.object(player_data, "initialize_db"):
 
 
 class DoorSystemTests(unittest.TestCase):
+    def test_block_storage_omits_redundant_item_type(self) -> None:
+        block = compact_block_for_storage({
+            "ID": 68,
+            "ITEM_TYPE": "seed",
+            "BLOCK_TYPE": "SOLID",
+        })
+
+        self.assertNotIn("ITEM_TYPE", block)
+
     def test_occupied_texture_is_saved_only_for_walkable_doors(self) -> None:
         texture = {"x": "32", "y": 16, "w": 16, "h": 16}
         enterable = compact_block_for_storage({
@@ -43,6 +52,8 @@ class DoorSystemTests(unittest.TestCase):
         self.assertEqual(walkable["BLOCK_TYPE"], "DOOR_WALKABLE")
         self.assertEqual(enterable["ATLAS_TEXTURE"], world_door["ATLAS_TEXTURE"])
         self.assertEqual(walkable["ATLAS_TEXTURE"], world_door["ATLAS_TEXTURE"])
+        self.assertNotIn("ITEM_TYPE", enterable)
+        self.assertNotIn("ITEM_TYPE", walkable)
         self.assertNotIn("OCCUPIED_ATLAS_TEXTURE", enterable)
         self.assertIn("OCCUPIED_ATLAS_TEXTURE", walkable)
 

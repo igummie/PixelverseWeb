@@ -276,7 +276,6 @@ def compact_block_for_storage(block: dict[str, Any]) -> dict[str, Any]:
 
     key_order = [
         "ITEM_ID",
-        "ITEM_TYPE",
         "ID",
         "NAME",
         "BLOCK_TYPE",
@@ -319,11 +318,10 @@ def compact_block_for_storage(block: dict[str, Any]) -> dict[str, Any]:
     normalized_values: dict[str, Any] = {}
     for key, value in block.items():
         next_value = value
+        if key == "ITEM_TYPE":
+            continue
         if key in {"ITEM_ID", "ID"}:
             next_value = int(block_item_id)
-
-        if key == "ITEM_TYPE":
-            next_value = normalize_item_type(value, "block")
 
         if key == "ATLAS_ID":
             next_value = atlas_id_value
@@ -362,7 +360,6 @@ def compact_block_for_storage(block: dict[str, Any]) -> dict[str, Any]:
 
     normalized_values["ITEM_ID"] = int(block_item_id)
     normalized_values["ID"] = int(block_item_id)
-    normalized_values["ITEM_TYPE"] = "block"
 
     if texture47_id is not None:
         normalized_values["TEXTURE47_ID"] = texture47_id
@@ -1291,7 +1288,6 @@ def register_editor_routes(
 
             edited_block["ITEM_ID"] = block_id
             edited_block["ID"] = block_id
-            edited_block["ITEM_TYPE"] = "block"
 
             compacted = compact_block_for_storage(edited_block)
             if block_id not in block_index_by_id:
@@ -1359,7 +1355,6 @@ def register_editor_routes(
             next_block = dict(block)
             next_block["ITEM_ID"] = block_id
             next_block["ID"] = block_id
-            next_block["ITEM_TYPE"] = "block"
             blocks.append(compact_block_for_storage(next_block))
 
         output = {

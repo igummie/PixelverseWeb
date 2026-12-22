@@ -236,7 +236,7 @@ export function createAssetsLoaderController({ state, settings, elements, callba
       const normalizedBlockId = Math.floor(blockId);
       block.ITEM_ID = normalizedBlockId;
       block.ID = normalizedBlockId;
-      block.ITEM_TYPE = "block";
+      delete block.ITEM_TYPE;
       // normalize atlas id to string key to match state.atlases keys
       block.ATLAS_ID = String(block.ATLAS_ID ?? "").trim().toLowerCase();
       state.blockDefs.set(normalizedBlockId, block);

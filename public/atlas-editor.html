@@ -1644,6 +1644,9 @@
         const dropSelfEnabled = Boolean(block.DROP_SELF);
         const isWalkableDoor = String(block.BLOCK_TYPE || "").trim().toUpperCase() === "DOOR_WALKABLE";
         for (const [key, value] of Object.entries(block)) {
+          if (key === "ITEM_TYPE") {
+            continue;
+          }
           if (key === "OCCUPIED_ATLAS_TEXTURE" && !isWalkableDoor) {
             continue;
           }
@@ -2307,6 +2310,7 @@
         }
 
         const keys = Object.keys(block).filter((key) => ![
+          "ITEM_TYPE",
           "SEED_DROP_ID",
           "SEED_DROP_CHANCE",
           "SEED_DROPS",
@@ -2675,6 +2679,7 @@
       }
 
       function applyParsedBlockChanges(blockId, parsed) {
+        delete parsed.ITEM_TYPE;
         if (String(parsed.BLOCK_TYPE || "").trim().toUpperCase() !== "DOOR_WALKABLE") {
           delete parsed.OCCUPIED_ATLAS_TEXTURE;
         }
@@ -3035,7 +3040,6 @@
           const cloned = deepClone(entry) || {};
           cloned.ITEM_ID = nextId;
           cloned.ID = nextId;
-          cloned.ITEM_TYPE = "block";
           nextPendingData.set(nextId, cloned);
         }
         state.pendingBlockDataById = nextPendingData;
@@ -3093,16 +3097,13 @@
         if (targetBlock) {
           sourceBlock.ITEM_ID = toId;
           sourceBlock.ID = toId;
-          sourceBlock.ITEM_TYPE = "block";
           targetBlock.ITEM_ID = fromId;
           targetBlock.ID = fromId;
-          targetBlock.ITEM_TYPE = "block";
           idMap.set(fromId, toId);
           idMap.set(toId, fromId);
         } else {
           sourceBlock.ITEM_ID = toId;
           sourceBlock.ID = toId;
-          sourceBlock.ITEM_TYPE = "block";
           idMap.set(fromId, toId);
         }
 
@@ -3167,7 +3168,7 @@
               return;
             }
             block.ITEM_ID = blockItemId;
-            block.ITEM_TYPE = "block";
+            delete block.ITEM_TYPE;
             // Remove legacy ID field if present
             if (block.ID !== undefined) {
               delete block.ID;
@@ -3279,7 +3280,7 @@
 
         if (!Object.prototype.hasOwnProperty.call(parsed, "ID")) {
           parsed.ITEM_ID = blockId;
-          parsed.ITEM_TYPE = "block";
+          delete parsed.ITEM_TYPE;
         }
 
         let parsedId = Number(parsed.ITEM_ID);
@@ -3302,7 +3303,6 @@
         }
 
         parsed.ITEM_ID = activeId;
-        parsed.ITEM_TYPE = "block";
         applyParsedBlockChanges(activeId, parsed);
         setStatus(`Queued block data changes for block ${activeId}`);
         return true;
@@ -3343,7 +3343,6 @@
         }
 
         parsed.ITEM_ID = activeId;
-        parsed.ITEM_TYPE = "block";
         applyParsedBlockChanges(activeId, parsed);
         // Sync block data editor JSON to reflect field changes
         blockDataEditor.value = JSON.stringify(parsed, null, 2);
@@ -3370,7 +3369,7 @@
           return;
         }
         parsed.ITEM_ID = blockId;
-        parsed.ITEM_TYPE = "block";
+        delete parsed.ITEM_TYPE;
         // Update block state directly
         state.blockById.set(blockId, parsed);
         console.log("[Block Save] Block data to save:", parsed);
@@ -3899,7 +3898,6 @@
 
           const newBlock = {
             ITEM_ID: blockId,
-            ITEM_TYPE: "block",
             ID: blockId,
             NAME: blockName,
             BLOCK_TYPE: String(createBlockTypeSelect.value || "SOLID"),

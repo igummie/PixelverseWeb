@@ -29,7 +29,6 @@
   "blocks": [
     {
       "ITEM_ID": 0,
-      "ITEM_TYPE": "block",
       "ID": 0,
       "NAME": "AIR",
       "BLOCK_TYPE": "BACKGROUND",
@@ -47,7 +46,6 @@
     },
     {
       "ITEM_ID": 1,
-      "ITEM_TYPE": "block",
       "ID": 1,
       "NAME": "DIRT",
       "BLOCK_TYPE": "SOLID",
@@ -68,7 +66,6 @@
     },
     {
       "ITEM_ID": 2,
-      "ITEM_TYPE": "block",
       "ID": 2,
       "NAME": "BEDROCK",
       "BLOCK_TYPE": "SOLID",
@@ -88,7 +85,6 @@
     },
     {
       "ITEM_ID": 3,
-      "ITEM_TYPE": "block",
       "ID": 3,
       "NAME": "STONE",
       "BLOCK_TYPE": "SOLID",
@@ -115,7 +111,6 @@
     },
     {
       "ITEM_ID": 4,
-      "ITEM_TYPE": "block",
       "ID": 4,
       "NAME": "SAND",
       "BLOCK_TYPE": "SOLID",
@@ -136,7 +131,6 @@
     },
     {
       "ITEM_ID": 5,
-      "ITEM_TYPE": "block",
       "ID": 5,
       "NAME": "TEMP1",
       "BLOCK_TYPE": "SOLID",
@@ -155,7 +149,6 @@
     },
     {
       "ITEM_ID": 6,
-      "ITEM_TYPE": "block",
       "ID": 6,
       "NAME": "TEMP2",
       "BLOCK_TYPE": "SOLID",
@@ -174,7 +167,6 @@
     },
     {
       "ITEM_ID": 7,
-      "ITEM_TYPE": "block",
       "ID": 7,
       "NAME": "WOODEN BLOCK",
       "BLOCK_TYPE": "SOLID",
@@ -193,7 +185,6 @@
     },
     {
       "ITEM_ID": 8,
-      "ITEM_TYPE": "block",
       "ID": 8,
       "NAME": "GRASS",
       "BLOCK_TYPE": "DECO",
@@ -238,7 +229,6 @@
     },
     {
       "ITEM_ID": 9,
-      "ITEM_TYPE": "block",
       "ID": 9,
       "NAME": "CAVE_BACKGROUND",
       "BLOCK_TYPE": "BACKGROUND",
@@ -259,7 +249,6 @@
     },
     {
       "ITEM_ID": 10,
-      "ITEM_TYPE": "block",
       "ID": 10,
       "NAME": "METAL_PLATFORM",
       "BLOCK_TYPE": "PLATFORM",
@@ -284,7 +273,6 @@
     },
     {
       "ITEM_ID": 11,
-      "ITEM_TYPE": "block",
       "ID": 11,
       "NAME": "DEV_BLOCK",
       "BLOCK_TYPE": "SOLID",
@@ -297,7 +285,6 @@
     },
     {
       "ITEM_ID": 17,
-      "ITEM_TYPE": "block",
       "ID": 17,
       "NAME": "WORLD_DOOR",
       "BLOCK_TYPE": "BACKGROUND",
@@ -316,7 +303,6 @@
     },
     {
       "ITEM_ID": 18,
-      "ITEM_TYPE": "block",
       "ID": 18,
       "NAME": "WHITE_BLOCK",
       "BLOCK_TYPE": "SOLID",
@@ -344,7 +330,6 @@
     },
     {
       "ITEM_ID": 19,
-      "ITEM_TYPE": "block",
       "ID": 19,
       "NAME": "RED_BLOCK",
       "BLOCK_TYPE": "SOLID",
@@ -372,7 +357,6 @@
     },
     {
       "ITEM_ID": 20,
-      "ITEM_TYPE": "block",
       "ID": 20,
       "NAME": "ORANGE_BLOCK",
       "BLOCK_TYPE": "SOLID",
@@ -400,7 +384,6 @@
     },
     {
       "ITEM_ID": 21,
-      "ITEM_TYPE": "block",
       "ID": 21,
       "NAME": "YELLOW_BLOCK",
       "BLOCK_TYPE": "SOLID",
@@ -428,7 +411,6 @@
     },
     {
       "ITEM_ID": 22,
-      "ITEM_TYPE": "block",
       "ID": 22,
       "NAME": "GREEN_BLOCK",
       "BLOCK_TYPE": "SOLID",
@@ -456,7 +438,6 @@
     },
     {
       "ITEM_ID": 23,
-      "ITEM_TYPE": "block",
       "ID": 23,
       "NAME": "TEAL_BLOCK",
       "BLOCK_TYPE": "SOLID",
@@ -484,7 +465,6 @@
     },
     {
       "ITEM_ID": 24,
-      "ITEM_TYPE": "block",
       "ID": 24,
       "NAME": "BLUE_BLOCK",
       "BLOCK_TYPE": "SOLID",
@@ -512,7 +492,6 @@
     },
     {
       "ITEM_ID": 25,
-      "ITEM_TYPE": "block",
       "ID": 25,
       "NAME": "PURPLE_BLOCK",
       "BLOCK_TYPE": "SOLID",
@@ -540,7 +519,6 @@
     },
     {
       "ITEM_ID": 26,
-      "ITEM_TYPE": "block",
       "ID": 26,
       "NAME": "GREY_BLOCK",
       "BLOCK_TYPE": "SOLID",
@@ -568,7 +546,6 @@
     },
     {
       "ITEM_ID": 27,
-      "ITEM_TYPE": "block",
       "ID": 27,
       "NAME": "BLACK_BLOCK",
       "BLOCK_TYPE": "SOLID",
@@ -596,7 +573,6 @@
     },
     {
       "ITEM_ID": 28,
-      "ITEM_TYPE": "block",
       "ID": 28,
       "NAME": "BROWN_BLOCK",
       "BLOCK_TYPE": "SOLID",
@@ -624,7 +600,6 @@
     },
     {
       "ITEM_ID": 29,
-      "ITEM_TYPE": "block",
       "ID": 29,
       "NAME": "White Background",
       "BLOCK_TYPE": "BACKGROUND",
@@ -652,7 +627,6 @@
     },
     {
       "ITEM_ID": 30,
-      "ITEM_TYPE": "block",
       "ID": 30,
       "NAME": "Red Background",
       "BLOCK_TYPE": "BACKGROUND",
@@ -680,7 +654,6 @@
     },
     {
       "ITEM_ID": 31,
-      "ITEM_TYPE": "block",
       "ID": 31,
       "NAME": "Orange Background",
       "BLOCK_TYPE": "BACKGROUND",
@@ -708,7 +681,6 @@
     },
     {
       "ITEM_ID": 32,
-      "ITEM_TYPE": "block",
       "ID": 32,
       "NAME": "Yellow Background",
       "BLOCK_TYPE": "BACKGROUND",
@@ -736,7 +708,6 @@
     },
     {
       "ITEM_ID": 33,
-      "ITEM_TYPE": "block",
       "ID": 33,
       "NAME": "Green Background",
       "BLOCK_TYPE": "BACKGROUND",
@@ -764,7 +735,6 @@
     },
     {
       "ITEM_ID": 34,
-      "ITEM_TYPE": "block",
       "ID": 34,
       "NAME": "Teal Background",
       "BLOCK_TYPE": "BACKGROUND",
@@ -792,7 +762,6 @@
     },
     {
       "ITEM_ID": 35,
-      "ITEM_TYPE": "block",
       "ID": 35,
       "NAME": "Blue Background",
       "BLOCK_TYPE": "BACKGROUND",
@@ -820,7 +789,6 @@
     },
     {
       "ITEM_ID": 36,
-      "ITEM_TYPE": "block",
       "ID": 36,
       "NAME": "Purple Background",
       "BLOCK_TYPE": "BACKGROUND",
@@ -848,7 +816,6 @@
     },
     {
       "ITEM_ID": 37,
-      "ITEM_TYPE": "block",
       "ID": 37,
       "NAME": "Grey Background",
       "BLOCK_TYPE": "BACKGROUND",
@@ -876,7 +843,6 @@
     },
     {
       "ITEM_ID": 38,
-      "ITEM_TYPE": "block",
       "ID": 38,
       "NAME": "Black Background",
       "BLOCK_TYPE": "BACKGROUND",
@@ -904,7 +870,6 @@
     },
     {
       "ITEM_ID": 39,
-      "ITEM_TYPE": "block",
       "ID": 39,
       "NAME": "Brown Background",
       "BLOCK_TYPE": "BACKGROUND",
@@ -932,7 +897,6 @@
     },
     {
       "ITEM_ID": 40,
-      "ITEM_TYPE": "block",
       "ID": 40,
       "NAME": "Cow Background",
       "BLOCK_TYPE": "BACKGROUND",
@@ -960,7 +924,6 @@
     },
     {
       "ITEM_ID": 41,
-      "ITEM_TYPE": "block",
       "ID": 41,
       "NAME": "Star Background",
       "BLOCK_TYPE": "BACKGROUND",
@@ -982,7 +945,6 @@
     },
     {
       "ITEM_ID": 42,
-      "ITEM_TYPE": "block",
       "ID": 42,
       "NAME": "Checkered Background",
       "BLOCK_TYPE": "BACKGROUND",
@@ -1004,7 +966,6 @@
     },
     {
       "ITEM_ID": 67,
-      "ITEM_TYPE": "block",
       "ID": 67,
       "NAME": "World Lock",
       "BLOCK_TYPE": "WORLD_LOCK",
@@ -1026,7 +987,6 @@
     },
     {
       "ITEM_ID": 68,
-      "ITEM_TYPE": "block",
       "ID": 68,
       "NAME": "DOOR_ENTERABLE",
       "BLOCK_TYPE": "DOOR_ENTERABLE",
@@ -1048,7 +1008,6 @@
     },
     {
       "ITEM_ID": 69,
-      "ITEM_TYPE": "block",
       "ID": 69,
       "NAME": "DOOR_WALKABLE",
       "BLOCK_TYPE": "DOOR_WALKABLE",
