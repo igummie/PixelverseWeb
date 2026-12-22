@@ -12,7 +12,7 @@ if exist ".venv\Scripts\python.exe" (
 )
 
 if exist "%SETTINGS_FILE%" (
-	call "%SETTINGS_FILE%"
+	call ".\%SETTINGS_FILE%"
 )
 
 :menu
@@ -65,6 +65,12 @@ if errorlevel 1 (
 )
 
 call :start_server_background
+if errorlevel 1 (
+	echo Server startup aborted because asset synchronization failed.
+	echo.
+	pause
+	goto menu
+)
 
 if "!AUTO_OPEN_BROWSER!"=="1" (
 	start "" "http://localhost:!PORT!"
@@ -90,6 +96,11 @@ if errorlevel 1 (
 	goto server_hotkeys
 )
 call :start_server_background
+if errorlevel 1 (
+	echo Restart aborted because asset synchronization failed. Server remains stopped.
+	echo.
+	goto server_hotkeys
+)
 goto server_hotkeys
 
 :build_bundle
@@ -116,7 +127,20 @@ goto menu
 for /f "tokens=5" %%P in ('netstat -ano ^| findstr /R /C:":!PORT! .*LISTENING"') do (
 	echo Server already running on port !PORT! ^(PID %%P^).
 	echo.
-	goto :eof
+	exit /b 0
+)
+
+if not exist "scripts\sync_sbox_assets.py" (
+	echo ERROR: scripts\sync_sbox_assets.py was not found.
+	exit /b 1
+)
+
+echo Synchronizing s^&box assets...
+"%PYTHON_CMD%" "scripts\sync_sbox_assets.py"
+if errorlevel 1 (
+	echo ERROR: Asset synchronization failed. Server will not start.
+	echo.
+	exit /b 1
 )
 
 echo Starting server on port !PORT!... ^(logs: server.log^)
@@ -134,10 +158,10 @@ for /l %%I in (1,1,5) do (
 )
 
 :after_start_check
-if defined SERVER_STARTED goto :eof
+if defined SERVER_STARTED exit /b 0
 echo Warning: server process not detected on port !PORT! yet.
 echo.
-goto :eof
+exit /b 0
 
 :stop_server
 for /f "tokens=5" %%P in ('netstat -ano ^| findstr /R /C:":!PORT! .*LISTENING"') do (
