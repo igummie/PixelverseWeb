@@ -96,6 +96,7 @@ const loadingStatus = document.getElementById("loadingStatus");
 
 const welcomeText = document.getElementById("welcomeText");
 const worldListEl = document.getElementById("worldList");
+const worldCountEl = document.getElementById("worldCount");
 const worldInput = document.getElementById("worldInput");
 const joinWorldBtn = document.getElementById("joinWorldBtn");
 const refreshWorldsBtn = document.getElementById("refreshWorldsBtn");
@@ -153,6 +154,10 @@ const pauseWorldBio = document.getElementById("pauseWorldBio");
 const pauseExitWorldBtn = document.getElementById("pauseExitWorldBtn");
 const pauseRespawnBtn = document.getElementById("pauseRespawnBtn");
 const pauseOptionsBtn = document.getElementById("pauseOptionsBtn");
+const skinColorInput = document.getElementById("skinColorInput");
+const playerPlaceholderImage = new Image();
+playerPlaceholderImage.src = "/assets/sprites/player_placeholder.png";
+const tintedPlayerSpriteCache = new Map();
 const pauseLogoutBtn = document.getElementById("pauseLogoutBtn");
 const pauseBackBtn = document.getElementById("pauseBackBtn");
 const gameHud = document.getElementById("gameHud");
@@ -355,6 +360,7 @@ const authWorldFlow = createAuthWorldFlowController({
     welcomeText,
     worldError,
     worldListEl,
+    worldCountEl,
     worldInput,
   },
   callbacks: {
@@ -746,6 +752,7 @@ const pauseMenu = createPauseMenuController({
     pauseExitWorldBtn,
     pauseRespawnBtn,
     pauseOptionsBtn,
+    skinColorInput,
     pauseLogoutBtn,
     pauseBackBtn,
   },
@@ -1849,8 +1856,12 @@ function handleSocketMessage(msg) {
     if (player) {
       player.username = String(msg.username || player.username || "player");
       player.nameColor = String(msg.nameColor || "#FFFFFF");
+      player.skinColor = String(msg.skinColor || player.skinColor || "#F3C151");
       player.permissionLevel = String(msg.permissionLevel || "Player");
       player.worldRole = String(msg.worldRole || player.worldRole || "player");
+      if (player.id === state.selfId) {
+        pauseMenu.updateSkinColor();
+      }
       renderWorldLockToolbar();
       renderWorldLockPlayerOptions();
     }
@@ -2769,6 +2780,43 @@ function drawPinatas() {
 }
 }
 
+function getTintedPlayerSprite(skinColor) {
+  const color = /^#[0-9a-f]{6}$/i.test(skinColor) ? skinColor.toUpperCase() : "#F3C151";
+  const cached = tintedPlayerSpriteCache.get(color);
+  if (cached) {
+    return cached;
+  }
+  if (!playerPlaceholderImage.complete || playerPlaceholderImage.naturalWidth <= 0) {
+    return null;
+  }
+
+  const sprite = document.createElement("canvas");
+  sprite.width = playerPlaceholderImage.naturalWidth;
+  sprite.height = playerPlaceholderImage.naturalHeight;
+  const spriteCtx = sprite.getContext("2d");
+  if (!spriteCtx) {
+    return null;
+  }
+
+  spriteCtx.imageSmoothingEnabled = false;
+  spriteCtx.drawImage(playerPlaceholderImage, 0, 0);
+  spriteCtx.globalCompositeOperation = "multiply";
+  spriteCtx.fillStyle = color;
+  spriteCtx.fillRect(0, 0, sprite.width, sprite.height);
+  spriteCtx.globalCompositeOperation = "destination-in";
+  spriteCtx.drawImage(playerPlaceholderImage, 0, 0);
+  spriteCtx.globalCompositeOperation = "source-over";
+
+  if (tintedPlayerSpriteCache.size >= 64) {
+    const oldestColor = tintedPlayerSpriteCache.keys().next().value;
+    if (oldestColor) {
+      tintedPlayerSpriteCache.delete(oldestColor);
+    }
+  }
+  tintedPlayerSpriteCache.set(color, sprite);
+  return sprite;
+}
+
 function drawPlayers() {
   const now = performance.now();
   const playerBoxW = Math.max(0.2, Number(state.collider?.width) || 0.72);
@@ -2783,8 +2831,17 @@ function drawPlayers() {
     const playerDrawW = playerBoxW * TILE_SIZE * state.camera.zoom;
     const playerDrawH = playerBoxH * TILE_SIZE * state.camera.zoom;
 
-    ctx.fillStyle = player.id === state.selfId ? "#22c55e" : "#3b82f6";
-    ctx.fillRect(screenX, screenY, playerDrawW, playerDrawH);
+    const skinColor = String(player.skinColor || "");
+    const playerSprite = getTintedPlayerSprite(skinColor);
+    if (playerSprite) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(playerSprite, screenX, screenY, playerDrawW, playerDrawH);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = /^#[0-9a-f]{6}$/i.test(skinColor) ? skinColor : "#F3C151";
+      ctx.fillRect(screenX, screenY, playerDrawW, playerDrawH);
+    }
 
     const nameColor = String(player.nameColor || "");
     ctx.fillStyle = /^#[0-9a-f]{6}$/i.test(nameColor) ? nameColor : "#f9fafb";

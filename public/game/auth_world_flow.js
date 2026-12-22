@@ -8,6 +8,7 @@ export function createAuthWorldFlowController({ state, elements, callbacks }) {
     welcomeText,
     worldError,
     worldListEl,
+    worldCountEl,
     worldInput,
   } = elements;
 
@@ -206,9 +207,20 @@ export function createAuthWorldFlowController({ state, elements, callbacks }) {
       });
 
       worldListEl.innerHTML = "";
-      for (const name of data.worlds) {
+      const worlds = Array.isArray(data.worlds) ? [...data.worlds].sort((a, b) => a.localeCompare(b)) : [];
+      if (worldCountEl) {
+        worldCountEl.textContent = `${worlds.length} ${worlds.length === 1 ? "world" : "worlds"}`;
+      }
+      if (worlds.length === 0) {
+        const emptyState = document.createElement("div");
+        emptyState.className = "worldListEmpty";
+        emptyState.textContent = "No worlds exist yet. Enter a name above to create the first one.";
+        worldListEl.appendChild(emptyState);
+      }
+      for (const name of worlds) {
         const button = document.createElement("button");
-        button.className = "worldItem";
+        button.className = "worldItem worldTile";
+        button.setAttribute("aria-label", name);
         button.textContent = name;
         button.addEventListener("click", async () => {
           worldInput.value = name;

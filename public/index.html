@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Pixelverse pre-pre</title>
-    <link rel="stylesheet" href="/styles/index.css" />
+    <link rel="stylesheet" href="/styles/index.css?v=6" />
   </head>
   <body>
     <section id="mainScreen" class="screen active">
@@ -56,17 +56,25 @@
           </div>
         </div>
       </div>
-      <div class="panel">
-        <div class="title">World Selection</div>
-        <div id="welcomeText" class="subtitle"></div>
-        <div id="worldList"></div>
-        <input id="worldInput" placeholder="Enter world name" maxlength="24" value="start" />
-        <div class="row">
-          <button id="joinWorldBtn">Enter World</button>
-          <button id="refreshWorldsBtn">Refresh</button>
+      <div class="panel worldSelectionPanel">
+        <div class="worldSelectionHeading">
+          <div>
+            <div class="title">Explore worlds</div>
+            <div class="subtitle">Choose a world to visit or create your own.</div>
+          </div>
+          <div id="worldCount" class="worldCount">0 worlds</div>
         </div>
-        <button id="devToolsBtn" class="buttonLink" type="button">Pixelverse Dev Tools</button>
-        <button id="logoutBtn">Logout</button>
+        <div id="welcomeText" class="subtitle"></div>
+        <div class="worldCreateRow">
+          <input id="worldInput" placeholder="Enter a world name to join or create it" maxlength="24" value="start" />
+          <button id="joinWorldBtn">Join / Create</button>
+          <button id="refreshWorldsBtn" title="Refresh worlds" aria-label="Refresh worlds">Refresh</button>
+        </div>
+        <div id="worldList" aria-label="Available worlds"></div>
+        <div class="worldSelectionActions">
+          <button id="devToolsBtn" class="buttonLink" type="button">Pixelverse Dev Tools</button>
+          <button id="logoutBtn">Logout</button>
+        </div>
         <div id="worldError" class="error"></div>
       </div>
     </section>
@@ -91,6 +99,10 @@
             </aside>
             <div class="pausePanel">
               <div class="pauseTitle">What do you wanna do?</div>
+              <label class="pauseSkinColorSetting" for="skinColorInput">
+                <span>Skin color</span>
+                <input id="skinColorInput" type="color" value="#f3c151" aria-label="Skin color" />
+              </label>
               <button id="pauseExitWorldBtn" type="button">Exit world</button>
               <button id="pauseRespawnBtn" type="button">Respawn</button>
               <button id="pauseOptionsBtn" type="button">Debug Options</button>

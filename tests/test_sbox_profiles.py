@@ -77,6 +77,56 @@ class SboxProfileTests(unittest.TestCase):
         self.assertIsNone(sbox_in_guest_table)
         self.assertNotIn("guest_profile_id", sbox_columns)
 
+    def test_skin_color_is_validated_and_persisted_for_every_profile_type(self) -> None:
+        with player_data.get_db() as conn:
+            user_cursor = conn.execute(
+                "INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)",
+                ("SkinColorUser", "test-hash", 1),
+            )
+            user_id = int(user_cursor.lastrowid)
+        guest_profile = player_data.get_or_create_guest_profile("b" * 32)
+        sbox_profile = player_data.get_or_create_sbox_profile("76561198000000008", "SkinColorSbox")
+        profiles = (
+            ("user", user_id),
+            ("guest", int(guest_profile["id"])),
+            ("sbox", int(sbox_profile["id"])),
+        )
+
+        for profile_type, profile_id in profiles:
+            self.assertEqual(
+                player_data.get_profile_access(profile_type, profile_id)["skin_color"],
+                player_data.DEFAULT_SKIN_COLOR,
+            )
+            self.assertEqual(
+                player_data.set_profile_skin_color(profile_type, profile_id, "#ab12CD"),
+                "#AB12CD",
+            )
+            self.assertEqual(
+                player_data.get_profile_access(profile_type, profile_id)["skin_color"],
+                "#AB12CD",
+            )
+
+        with self.assertRaises(ValueError):
+            player_data.set_profile_skin_color("user", profiles[0][1], "red")
+
+    def test_world_profile_updates_include_skin_color(self) -> None:
+        world = {
+            "players": {
+                "player-1": {
+                    "id": "player-1",
+                    "username": "Pixel Player",
+                    "permission_level": "Player",
+                    "profile_skin_color": "#AB12CD",
+                    "skin_color": "#AB12CD",
+                },
+            },
+        }
+
+        updates = pixelverse_app.update_world_player_roles(world)
+
+        self.assertEqual(len(updates), 1)
+        self.assertEqual(updates[0]["skinColor"], "#AB12CD")
+
     def test_legacy_sbox_profiles_move_data_out_of_guest_profiles(self) -> None:
         profile = player_data.get_or_create_guest_profile("legacy_sbox_device_1234")
         profile_id = int(profile["id"])
@@ -86,7 +136,7 @@ class SboxProfileTests(unittest.TestCase):
                 UPDATE guest_profiles
                 SET username = 'Legacy Sbox', gems = 420, inventory_json = '{"block:1":5}',
                     inventory_slots = 36, permission_level = 'Admin', name_color = '#123456',
-                    is_banned = 1, last_login_at = 12345
+                    skin_color = '#aabbcc', is_banned = 1, last_login_at = 12345
                 WHERE id = ?
                 """,
                 (profile_id,),
@@ -112,7 +162,7 @@ class SboxProfileTests(unittest.TestCase):
             migrated = conn.execute(
                 """
                 SELECT id, steam_id, username, gems, inventory_json, inventory_slots,
-                       permission_level, name_color, is_banned, last_login_at
+                       permission_level, name_color, skin_color, is_banned, last_login_at
                 FROM sbox_profiles WHERE steam_id = ?
                 """,
                 ("76561198000000007",),
@@ -132,6 +182,7 @@ class SboxProfileTests(unittest.TestCase):
         self.assertEqual(int(migrated["inventory_slots"]), 36)
         self.assertEqual(migrated["permission_level"], "Admin")
         self.assertEqual(migrated["name_color"], "#123456")
+        self.assertEqual(migrated["skin_color"], "#aabbcc")
         self.assertEqual(int(migrated["is_banned"]), 1)
         self.assertEqual(int(migrated["last_login_at"]), 12345)
         self.assertIsNone(old_guest)

@@ -19,6 +19,7 @@ TEXTURE47_EXTENSIONS = {".png"}
 UTILITY_ATLAS_FILENAME = "utility_atlas.png"
 UTILITY_ATLAS_MIN_WIDTH = 160
 UTILITY_ATLAS_MIN_HEIGHT = 32
+PLAYER_SPRITE_FILENAME = "player_placeholder.png"
 
 
 def read_json(path: Path) -> dict[str, Any]:
@@ -163,6 +164,23 @@ def validate_catalog(public_root: Path) -> tuple[list[str], list[str]]:
                     "to contain five 32x32 slots."
                 )
 
+    player_sprite_path = public_root / "assets" / "sprites" / PLAYER_SPRITE_FILENAME
+    if not player_sprite_path.is_file():
+        errors.append(f"Required player sprite image {PLAYER_SPRITE_FILENAME!r} does not exist.")
+    else:
+        with player_sprite_path.open("rb") as sprite_file:
+            header = sprite_file.read(24)
+        if (
+            len(header) < 24
+            or header[:8] != b"\x89PNG\r\n\x1a\n"
+            or header[12:16] != b"IHDR"
+        ):
+            errors.append(f"Player sprite {PLAYER_SPRITE_FILENAME!r} must be a valid PNG.")
+        else:
+            width, height = struct.unpack(">II", header[16:24])
+            if width <= 0 or height <= 0:
+                errors.append(f"Player sprite {PLAYER_SPRITE_FILENAME!r} has invalid dimensions.")
+
     blocks_payload = read_json(blocks_path)
     seeds_payload = read_json(seeds_path)
     atlas_ids: set[str] = set()
@@ -297,14 +315,20 @@ def main() -> int:
             TEXTURE47_EXTENSIONS,
             args.dry_run,
         )
+        sprite_copied, sprite_unchanged = sync_image_directory(
+            PUBLIC_ROOT / "assets" / "sprites",
+            asset_root / "sprites",
+            TEXTURE47_EXTENSIONS,
+            args.dry_run,
+        )
     except (OSError, ValueError, json.JSONDecodeError) as error:
         print(f"Sync failed: {error}", file=sys.stderr)
         return 1
 
     action = "Would copy" if args.dry_run else "Copied"
     print(
-        f"{action} {atlas_copied + texture47_copied} image(s); "
-        f"{atlas_unchanged + texture47_unchanged} already up to date."
+        f"{action} {atlas_copied + texture47_copied + sprite_copied} image(s); "
+        f"{atlas_unchanged + texture47_unchanged + sprite_unchanged} already up to date."
     )
     print("Definitions remain in the backend and are loaded from /api/bootstrap.")
     return 0

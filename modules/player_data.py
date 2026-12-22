@@ -19,6 +19,7 @@ JWT_EXPIRES_SECONDS = 7 * 24 * 60 * 60
 ALLOWED_ITEM_TYPES = {"seed", "block", "furniture", "clothes"}
 PERMISSION_LEVELS = ("Player", "Mod", "Admin", "Owner")
 DEFAULT_NAME_COLOR = "#FFFFFF"
+DEFAULT_SKIN_COLOR = "#F3C151"
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data" / "db"
@@ -246,6 +247,7 @@ def initialize_db() -> None:
                 accessible_worlds_json TEXT NOT NULL DEFAULT '[]',
                 permission_level TEXT NOT NULL DEFAULT 'Player',
                 name_color TEXT NOT NULL DEFAULT '#FFFFFF',
+                skin_color TEXT NOT NULL DEFAULT '#F3C151',
                 is_banned INTEGER NOT NULL DEFAULT 0,
                 news_seen_revision TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL,
@@ -283,6 +285,7 @@ def initialize_db() -> None:
                 accessible_worlds_json TEXT NOT NULL DEFAULT '[]',
                 permission_level TEXT NOT NULL DEFAULT 'Player',
                 name_color TEXT NOT NULL DEFAULT '#FFFFFF',
+                skin_color TEXT NOT NULL DEFAULT '#F3C151',
                 is_banned INTEGER NOT NULL DEFAULT 0,
                 news_seen_revision TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL,
@@ -303,6 +306,7 @@ def initialize_db() -> None:
                 accessible_worlds_json TEXT NOT NULL DEFAULT '[]',
                 permission_level TEXT NOT NULL DEFAULT 'Player',
                 name_color TEXT NOT NULL DEFAULT '#FFFFFF',
+                skin_color TEXT NOT NULL DEFAULT '#F3C151',
                 is_banned INTEGER NOT NULL DEFAULT 0,
                 news_seen_revision TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL,
@@ -344,6 +348,7 @@ def initialize_db() -> None:
         for column, definition in (
             ("permission_level", "TEXT NOT NULL DEFAULT 'Player'"),
             ("name_color", "TEXT NOT NULL DEFAULT '#FFFFFF'"),
+            ("skin_color", f"TEXT NOT NULL DEFAULT '{DEFAULT_SKIN_COLOR}'"),
             ("is_banned", "INTEGER NOT NULL DEFAULT 0"),
             ("last_login_at", "INTEGER NOT NULL DEFAULT 0"),
         ):
@@ -367,6 +372,7 @@ def initialize_db() -> None:
         for column, definition in (
             ("permission_level", "TEXT NOT NULL DEFAULT 'Player'"),
             ("name_color", "TEXT NOT NULL DEFAULT '#FFFFFF'"),
+            ("skin_color", f"TEXT NOT NULL DEFAULT '{DEFAULT_SKIN_COLOR}'"),
             ("is_banned", "INTEGER NOT NULL DEFAULT 0"),
             ("last_login_at", "INTEGER NOT NULL DEFAULT 0"),
         ):
@@ -402,11 +408,11 @@ def initialize_db() -> None:
                 """
                 INSERT INTO sbox_profiles (
                     id, steam_id, username, gems, inventory_json, inventory_slots,
-                    permission_level, name_color, is_banned, news_seen_revision,
+                    permission_level, name_color, skin_color, is_banned, news_seen_revision,
                     created_at, last_login_at
                 )
                 SELECT gp.id, legacy.steam_id, gp.username, gp.gems, gp.inventory_json,
-                       gp.inventory_slots, gp.permission_level, gp.name_color, gp.is_banned,
+                       gp.inventory_slots, gp.permission_level, gp.name_color, gp.skin_color, gp.is_banned,
                        gp.news_seen_revision, gp.created_at, gp.last_login_at
                 FROM sbox_profiles_legacy legacy
                 JOIN guest_profiles gp ON gp.id = legacy.guest_profile_id
@@ -428,6 +434,10 @@ def initialize_db() -> None:
             conn.execute("ALTER TABLE sbox_profiles ADD COLUMN owned_worlds_json TEXT NOT NULL DEFAULT '[]'")
         if "accessible_worlds_json" not in sbox_columns:
             conn.execute("ALTER TABLE sbox_profiles ADD COLUMN accessible_worlds_json TEXT NOT NULL DEFAULT '[]'")
+        if "skin_color" not in sbox_columns:
+            conn.execute(
+                f"ALTER TABLE sbox_profiles ADD COLUMN skin_color TEXT NOT NULL DEFAULT '{DEFAULT_SKIN_COLOR}'"
+            )
 
         _rebuild_profile_world_lists(conn)
         conn.execute("DROP TABLE IF EXISTS profile_world_access")
@@ -440,7 +450,7 @@ def get_profile_access(profile_type: str, profile_id: int) -> dict[str, Any] | N
     table = {"user": "users", "guest": "guest_profiles", "sbox": "sbox_profiles"}[profile_type]
     with get_db() as conn:
         row = conn.execute(
-            f"SELECT permission_level, name_color, is_banned FROM {table} WHERE id = ?",
+            f"SELECT permission_level, name_color, skin_color, is_banned FROM {table} WHERE id = ?",
             (profile_id,),
         ).fetchone()
     if not row:
@@ -452,11 +462,34 @@ def get_profile_access(profile_type: str, profile_id: int) -> dict[str, Any] | N
     name_color = str(row["name_color"] or DEFAULT_NAME_COLOR)
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", name_color):
         name_color = DEFAULT_NAME_COLOR
+    skin_color = str(row["skin_color"] or DEFAULT_SKIN_COLOR)
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", skin_color):
+        skin_color = DEFAULT_SKIN_COLOR
     return {
         "permission_level": permission_level,
         "name_color": name_color,
+        "skin_color": skin_color.upper(),
         "is_banned": bool(row["is_banned"]),
     }
+
+
+def set_profile_skin_color(profile_type: str, profile_id: int, skin_color: str) -> str:
+    if profile_type not in PROFILE_TABLES or profile_id <= 0:
+        raise ValueError("Invalid player profile")
+
+    normalized_color = str(skin_color or "").strip().upper()
+    if not re.fullmatch(r"#[0-9A-F]{6}", normalized_color):
+        raise ValueError("Skin color must be a six-digit hex color")
+
+    table = PROFILE_TABLES[profile_type]
+    with get_db() as conn:
+        cursor = conn.execute(
+            f"UPDATE {table} SET skin_color = ? WHERE id = ?",
+            (normalized_color, profile_id),
+        )
+    if cursor.rowcount != 1:
+        raise ValueError("Player profile not found")
+    return normalized_color
 
 
 def get_news_seen_revision(profile_type: str, profile_id: int) -> str:

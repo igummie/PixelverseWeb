@@ -8,6 +8,7 @@ export function createPauseMenuController({ state, screens, elements, actions })
     pauseExitWorldBtn,
     pauseRespawnBtn,
     pauseOptionsBtn,
+    skinColorInput,
     pauseLogoutBtn,
     pauseBackBtn,
   } = elements;
@@ -50,6 +51,29 @@ export function createPauseMenuController({ state, screens, elements, actions })
     if (pauseWorldBio) {
       const worldBio = state.world?.motd || state.world?.bio || state.world?.description;
       pauseWorldBio.textContent = String(worldBio || "No world bio available.").trim();
+    }
+    updateSkinColor();
+  }
+
+  function updateSkinColor() {
+    if (!skinColorInput || document.activeElement === skinColorInput) {
+      return;
+    }
+
+    const skinColor = String(state.players.get(state.selfId)?.skinColor || "#F3C151");
+    skinColorInput.value = /^#[0-9a-f]{6}$/i.test(skinColor) ? skinColor : "#F3C151";
+  }
+
+  function changeSkinColor() {
+    const skinColor = String(skinColorInput?.value || "").toUpperCase();
+    if (!/^#[0-9A-F]{6}$/.test(skinColor)) {
+      appendChatLine("system", "Skin color must be a six-digit hex color.");
+      updateSkinColor();
+      return;
+    }
+
+    if (!sendWs({ type: "set_skin_color", skinColor })) {
+      appendChatLine("system", "Could not update skin color: disconnected from the world server.");
     }
   }
 
@@ -98,6 +122,8 @@ export function createPauseMenuController({ state, screens, elements, actions })
       openPauseOptions();
     });
 
+    skinColorInput?.addEventListener("change", changeSkinColor);
+
     pauseLogoutBtn?.addEventListener("click", () => {
       setPauseMenuOpen(false);
       logout();
@@ -113,6 +139,7 @@ export function createPauseMenuController({ state, screens, elements, actions })
   return {
     setPauseMenuOpen,
     updatePauseInfo,
+    updateSkinColor,
     togglePauseMenu,
     isPauseMenuOpen,
     bindControls,

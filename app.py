@@ -28,6 +28,7 @@ from modules.chat_commands import process_chat_command
 from modules.command_runtime import apply_command_result, _choose_event_location
 from modules.editor_tools import load_texture47_configs, register_editor_routes, resolve_item_id as _resolve_item_id
 from modules.player_data import (
+    DEFAULT_SKIN_COLOR,
     backup_database,
     create_token,
     get_db,
@@ -69,6 +70,7 @@ from modules.player_data import (
     set_user_gems,
     set_user_inventory,
     set_news_seen_revision,
+    set_profile_skin_color,
     verify_password,
 )
 from modules.ws_runtime import broadcast_to_world, leave_world, ws_send
@@ -882,13 +884,18 @@ def update_world_player_roles(world: dict[str, Any]) -> list[dict[str, Any]]:
             "owner": "#22c55e",
             "admin": "#86efac",
         }.get(role, str(player.get("profile_name_color") or "#FFFFFF"))
+        skin_color = str(player.get("skin_color") or DEFAULT_SKIN_COLOR)
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", skin_color):
+            skin_color = DEFAULT_SKIN_COLOR
         player["world_role"] = role
         player["name_color"] = name_color
+        player["skin_color"] = skin_color.upper()
         updates.append({
             "type": "player_profile_updated",
             "id": player.get("id"),
             "username": player.get("username", "player"),
             "nameColor": name_color,
+            "skinColor": skin_color.upper(),
             "permissionLevel": player.get("permission_level", "Player"),
             "worldRole": role,
         })
@@ -1521,6 +1528,7 @@ async def save_world_editor_data(payload: SaveWorldEditorBody) -> dict[str, Any]
                     "id": player["id"],
                     "username": player["username"],
                     "nameColor": player.get("name_color", "#FFFFFF"),
+                    "skinColor": player.get("skin_color", DEFAULT_SKIN_COLOR),
                     "permissionLevel": player.get("permission_level", "Player"),
                     "worldRole": player.get("world_role", "player"),
                     "x": player["x"],
@@ -2230,6 +2238,8 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     "permission_level": profile_access["permission_level"],
                     "name_color": profile_access["name_color"],
                     "profile_name_color": profile_access["name_color"],
+                    "skin_color": profile_access["skin_color"],
+                    "profile_skin_color": profile_access["skin_color"],
                     "profile_key": world_profile_key(profile_identity[0], profile_identity[1]),
                     "x": spawn_x,
                     "y": spawn_y,
@@ -2252,6 +2262,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                             "id": client_id,
                             "username": client["username"],
                             "nameColor": world["players"][client_id]["name_color"],
+                            "skinColor": world["players"][client_id]["skin_color"],
                             "permissionLevel": profile_access["permission_level"],
                             "worldRole": world["players"][client_id]["world_role"],
                             "x": spawn_x,
@@ -2284,6 +2295,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                                     "id": p["id"],
                                     "username": p["username"],
                                     "nameColor": p.get("name_color", "#FFFFFF"),
+                                    "skinColor": p.get("skin_color", DEFAULT_SKIN_COLOR),
                                     "permissionLevel": p.get("permission_level", "Player"),
                                     "worldRole": p.get("world_role", "player"),
                                     "x": p["x"],
@@ -2334,6 +2346,46 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                 # tell the client their new limit
                 await ws_send(websocket, {"type": "inventory_slots", "inventorySlots": slots})
                 continue
+
+            if msg_type == "set_skin_color":
+                skin_color = msg.get("skinColor")
+                if not isinstance(skin_color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", skin_color):
+                    await ws_send(websocket, {
+                        "type": "error",
+                        "message": "Skin color must be a six-digit hex color",
+                    })
+                    continue
+
+                profile_type = client.get("profile_type")
+                profile_id = client.get("profile_id")
+                if profile_type not in {"user", "guest", "sbox"} or not isinstance(profile_id, int) or profile_id <= 0:
+                    await ws_send(websocket, {"type": "error", "message": "Join a world before changing skin color"})
+                    continue
+
+                world_name = client.get("world_name")
+                world = world_cache.get(str(world_name or ""))
+                player = world.get("players", {}).get(client_id) if world else None
+                if not isinstance(player, dict):
+                    await ws_send(websocket, {"type": "error", "message": "Join a world before changing skin color"})
+                    continue
+
+                try:
+                    normalized_skin_color = await asyncio.to_thread(
+                        set_profile_skin_color,
+                        profile_type,
+                        profile_id,
+                        skin_color,
+                    )
+                except ValueError as error:
+                    await ws_send(websocket, {"type": "error", "message": str(error)})
+                    continue
+
+                player["skin_color"] = normalized_skin_color
+                player["profile_skin_color"] = normalized_skin_color
+                for profile_update in update_world_player_roles(world):
+                    await broadcast_to_world(world, profile_update)
+                continue
+
             if msg_type == "leave_world":
                 await leave_world(client, world_cache)
                 continue

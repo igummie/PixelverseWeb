@@ -2,6 +2,7 @@ import { getMouseTile, getItemDisplayName } from "./utils.js";
 
 export function createHudController({ state, screens, canvas, ctx, elements, settings }) {
   const {
+    zoomLevel,
     gemCount,
     debugOverlay,
     debugInfo,
@@ -33,6 +34,13 @@ export function createHudController({ state, screens, canvas, ctx, elements, set
       return;
     }
     gemCount.textContent = `Gems: ${Math.max(0, Math.floor(Number(state.gems) || 0))}`;
+  }
+
+  function updateZoomUi() {
+    if (!zoomLevel) {
+      return;
+    }
+    zoomLevel.textContent = `${Math.round(state.camera.zoom * 100)}%`;
   }
 
   function updateDebugUi() {
@@ -286,6 +294,7 @@ export function createHudController({ state, screens, canvas, ctx, elements, set
   }
 
   return {
+    updateZoomUi,
     updateGemUi,
     updateDebugUi,
     updateCreativeHud,
