@@ -16,9 +16,9 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from modules.block_registry import (
     BlockCatalog,
@@ -47,6 +47,7 @@ from modules.player_data import (
     get_user_gems,
     get_user_inventory,
     get_user_inventory_slots,
+    purchase_profile_store_items,
     get_news_seen_revision,
     get_or_create_sbox_profile,
     record_guest_login,
@@ -168,6 +169,7 @@ PORT = int(os.getenv("PORT", "8080"))
 PUBLIC_DIR = BASE_DIR / "public"
 BLOCKS_PATH = PUBLIC_DIR / "data" / "blocks.json"
 SEEDS_PATH = PUBLIC_DIR / "data" / "seeds.json"
+STORE_PATH = PUBLIC_DIR / "data" / "store.json"
 WEATHER_PATH = PUBLIC_DIR / "data" / "weather.json"
 EVENTS_PATH = PUBLIC_DIR / "data" / "events.json"
 NEWS_PATH = PUBLIC_DIR / "data" / "news.json"
@@ -186,6 +188,7 @@ EDITOR_PAGE_NAMES = {
     "seed-editor.html",
     "sound-editor.html",
     "splice-editor.html",
+    "store-editor.html",
     "texture47-editor.html",
     "weather-editor.html",
     "user-editor.html",
@@ -237,6 +240,20 @@ def load_blocks_payload() -> dict[str, Any]:
 
 def load_seeds_payload() -> dict[str, Any]:
     return world_utils.load_seeds_payload()
+
+
+def load_store_catalog() -> list[dict[str, Any]]:
+    if not STORE_PATH.exists():
+        return []
+    try:
+        payload = json.loads(STORE_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise HTTPException(status_code=500, detail=f"Could not load the store catalog: {error}") from error
+
+    items = payload.get("items") if isinstance(payload, dict) else None
+    if not isinstance(items, list):
+        raise HTTPException(status_code=500, detail="The store catalog has an invalid format.")
+    return items
 
 
 def load_splices_payload() -> dict[str, Any]:
@@ -570,10 +587,62 @@ class SaveWorldEditorBody(BaseModel):
 class UserEditorSaveBody(BaseModel):
     permissionLevel: str | None = None
     nameColor: str | None = None
-    gems: StrictInt | None = Field(default=None, ge=0, le=1_000_000_000)
+    gems: StrictInt | None = Field(default=None, ge=0, le=999_999_999)
     inventorySlots: StrictInt | None = Field(default=None, ge=1, le=1000)
     inventory: dict[str, StrictInt] | None = None
     isBanned: StrictBool | None = None
+
+
+class StoreItemBody(BaseModel):
+    kind: Literal["item"] = "item"
+    itemType: str = Field(min_length=1, max_length=16)
+    itemId: StrictInt = Field(ge=0, le=1_000_000)
+    name: str = Field(default="", max_length=64)
+    description: str = Field(default="", max_length=500)
+    price: StrictInt = Field(ge=0, le=999_999_999)
+    thumbnailUrl: str | None = Field(default=None, max_length=128)
+
+
+class StoreBundleContentBody(BaseModel):
+    itemType: str = Field(min_length=1, max_length=16)
+    itemId: StrictInt = Field(ge=0, le=1_000_000)
+    count: StrictInt = Field(ge=1, le=999)
+
+
+class StoreBundleBody(BaseModel):
+    kind: Literal["bundle"]
+    bundleId: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=64)
+    description: str = Field(default="", max_length=500)
+    price: StrictInt = Field(ge=0, le=999_999_999)
+    items: list[StoreBundleContentBody] = Field(min_length=1, max_length=100)
+    thumbnailUrl: str | None = Field(default=None, max_length=128)
+
+
+class SaveStoreBody(BaseModel):
+    items: list[StoreItemBody | StoreBundleBody] = Field(max_length=500)
+
+
+def store_entry_id(entry: dict[str, Any]) -> str | None:
+    if entry.get("kind") == "bundle":
+        bundle_id = entry.get("bundleId")
+        if isinstance(bundle_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", bundle_id):
+            return f"bundle:{bundle_id}"
+        return None
+
+    item_type = str(entry.get("itemType") or "").strip().lower()
+    item_id = entry.get("itemId")
+    if item_type in {"block", "seed"} and isinstance(item_id, int) and not isinstance(item_id, bool) and item_id >= 0:
+        return f"{item_type}:{item_id}"
+    return None
+
+
+def validate_store_thumbnail_url(thumbnail_url: str | None) -> str | None:
+    if thumbnail_url is None or not thumbnail_url.strip():
+        return None
+    if not re.fullmatch(r"/assets/store-thumbnails/[a-f0-9]{32}\.(?:png|jpg|webp)", thumbnail_url):
+        raise HTTPException(status_code=400, detail="Invalid store thumbnail URL.")
+    return thumbnail_url
 
 
 class PurgeGuestProfilesBody(BaseModel):
@@ -2121,6 +2190,155 @@ def bootstrap_payload(authorization: str | None = Header(default=None)) -> JSONR
     )
 
 
+@app.get("/api/store")
+def get_store_catalog() -> JSONResponse:
+    return JSONResponse(
+        {"items": load_store_catalog()},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.post("/api/tools/store/thumbnail")
+async def upload_store_thumbnail(file: UploadFile = File(...)) -> dict[str, Any]:
+    data = await file.read(3 * 1024 * 1024 + 1)
+    if not data or len(data) > 3 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Store thumbnails must be non-empty and no larger than 3 MB.")
+
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        extension = "png"
+    elif data.startswith(b"\xff\xd8\xff"):
+        extension = "jpg"
+    elif data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        extension = "webp"
+    else:
+        raise HTTPException(status_code=400, detail="Store thumbnails must be PNG, JPEG, or WebP images.")
+
+    thumbnail_directory = PUBLIC_DIR / "assets" / "store-thumbnails"
+    thumbnail_directory.mkdir(parents=True, exist_ok=True)
+    filename = f"{secrets.token_hex(16)}.{extension}"
+    thumbnail_path = thumbnail_directory / filename
+    try:
+        thumbnail_path.write_bytes(data)
+    except OSError as error:
+        raise HTTPException(status_code=500, detail=f"Could not save store thumbnail: {error}") from error
+    return {"ok": True, "thumbnailUrl": f"/assets/store-thumbnails/{filename}"}
+
+
+@app.get("/api/tools/store")
+def get_store_editor_catalog() -> dict[str, Any]:
+    return {
+        "items": load_store_catalog(),
+        "blocks": load_blocks_payload(),
+        "seeds": load_seeds_payload(),
+    }
+
+
+@app.put("/api/tools/store")
+def save_store_catalog(payload: SaveStoreBody) -> dict[str, Any]:
+    block_ids = set(BLOCKS_BY_ID)
+    seed_payload = load_seeds_payload()
+    seed_ids = {
+        int(seed.get("ITEM_ID", seed.get("SEED_ID", -1)))
+        for seed in seed_payload.get("seeds", [])
+        if isinstance(seed, dict)
+    }
+    items: list[dict[str, Any]] = []
+    seen_item_keys: set[tuple[str, int]] = set()
+    seen_store_ids: set[str] = set()
+
+    def item_definition(item_type: str, item_id: int) -> dict[str, Any] | None:
+        if item_type == "block":
+            return BLOCKS_BY_ID.get(item_id)
+        return next(
+            (
+                seed for seed in seed_payload.get("seeds", [])
+                if isinstance(seed, dict)
+                and int(seed.get("ITEM_ID", seed.get("SEED_ID", -1))) == item_id
+            ),
+            None,
+        )
+
+    for entry in payload.items:
+        if isinstance(entry, StoreBundleBody):
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", entry.bundleId):
+                raise HTTPException(status_code=400, detail="Bundle IDs may only contain letters, numbers, underscores, and hyphens.")
+            bundle_store_id = f"bundle:{entry.bundleId}"
+            if bundle_store_id in seen_store_ids:
+                raise HTTPException(status_code=400, detail="Bundle IDs must be unique.")
+            seen_store_ids.add(bundle_store_id)
+            bundle_items: list[dict[str, Any]] = []
+            bundle_keys: set[tuple[str, int]] = set()
+            for content in entry.items:
+                item_type = content.itemType.strip().lower()
+                if item_type not in {"block", "seed"}:
+                    raise HTTPException(status_code=400, detail="Bundle contents must be blocks or seeds.")
+                allowed_ids = block_ids if item_type == "block" else seed_ids
+                if content.itemId not in allowed_ids:
+                    raise HTTPException(status_code=400, detail=f"Unknown {item_type} item ID {content.itemId}.")
+                key = (item_type, content.itemId)
+                if key in bundle_keys:
+                    raise HTTPException(status_code=400, detail="A bundle cannot list the same item more than once.")
+                bundle_keys.add(key)
+                definition = item_definition(item_type, content.itemId)
+                bundle_items.append({
+                    "itemType": item_type,
+                    "itemId": content.itemId,
+                    "count": content.count,
+                    "name": str((definition or {}).get("NAME", f"{item_type.title()} {content.itemId}")),
+                })
+            items.append({
+                "kind": "bundle",
+                "bundleId": entry.bundleId,
+                "storeId": bundle_store_id,
+                "name": entry.name.strip() or "Bundle",
+                "description": entry.description.strip(),
+                "price": entry.price,
+                "thumbnailUrl": validate_store_thumbnail_url(entry.thumbnailUrl),
+                "items": bundle_items,
+            })
+            continue
+
+        item_type = entry.itemType.strip().lower()
+        if item_type not in {"block", "seed"}:
+            raise HTTPException(status_code=400, detail="Store items must be blocks or seeds.")
+        allowed_ids = block_ids if item_type == "block" else seed_ids
+        if entry.itemId not in allowed_ids:
+            raise HTTPException(status_code=400, detail=f"Unknown {item_type} item ID {entry.itemId}.")
+        key = (item_type, entry.itemId)
+        if key in seen_item_keys:
+            raise HTTPException(status_code=400, detail=f"{item_type.title()} {entry.itemId} is listed more than once.")
+        seen_item_keys.add(key)
+        store_id = f"{item_type}:{entry.itemId}"
+        if store_id in seen_store_ids:
+            raise HTTPException(status_code=400, detail="Store entry IDs must be unique.")
+        seen_store_ids.add(store_id)
+        definition = item_definition(item_type, entry.itemId)
+        default_name = str((definition or {}).get("NAME", f"{item_type.title()} {entry.itemId}"))
+        items.append({
+            "kind": "item",
+            "storeId": store_id,
+            "itemType": item_type,
+            "itemId": entry.itemId,
+            "name": entry.name.strip() or default_name,
+            "description": entry.description.strip(),
+            "price": entry.price,
+            "thumbnailUrl": validate_store_thumbnail_url(entry.thumbnailUrl),
+        })
+
+    STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = STORE_PATH.with_name(f"{STORE_PATH.name}.{secrets.token_hex(8)}.tmp")
+    try:
+        temporary_path.write_text(
+            json.dumps({"items": items}, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        os.replace(temporary_path, STORE_PATH)
+    except OSError as error:
+        temporary_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=500, detail=f"Could not save the store catalog: {error}") from error
+    return {"ok": True, "items": items}
+
+
 @app.get("/api/news")
 def current_news(authorization: str | None = Header(default=None)) -> dict[str, Any]:
     if not authorization or not authorization.startswith("Bearer "):
@@ -2223,7 +2441,11 @@ async def authenticate_websocket_profile(
         return None
 
     profile_identity = get_token_profile(auth_user)
-    profile_access = get_profile_access(*profile_identity) if profile_identity else None
+    if not profile_identity:
+        await ws_send(websocket, {"type": "error", "message": "Invalid profile"})
+        return None
+
+    profile_access = get_profile_access(*profile_identity)
     if not profile_access:
         await ws_send(websocket, {"type": "error", "message": "Invalid profile"})
         return None
@@ -2626,6 +2848,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                         "inventorySlots": int(world["players"][client_id].get("inventory_slots", persisted_slots)),
                         "health": world["players"][client_id]["health"],
                         "maxHealth": PLAYER_MAX_HEALTH,
+                        "store": load_store_catalog(),
                         "news": news_payload,
                     },
                 )
@@ -2666,6 +2889,107 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     world_cache[client.get("world_name")]["players"][client_id]["inventory_slots"] = slots
                 # tell the client their new limit
                 await ws_send(websocket, {"type": "inventory_slots", "inventorySlots": slots})
+                continue
+
+            if msg_type == "buy_store_item":
+                player = world_cache.get(str(client.get("world_name") or ""), {}).get("players", {}).get(client_id)
+                if not isinstance(player, dict):
+                    await ws_send(websocket, {
+                        "type": "store_purchase_result",
+                        "ok": False,
+                        "message": "Join a world before purchasing store items.",
+                    })
+                    continue
+
+                requested_store_id = msg.get("storeId")
+                store_entry = None
+                if isinstance(requested_store_id, str):
+                    store_entry = next(
+                        (
+                            entry for entry in load_store_catalog()
+                            if store_entry_id(entry) == requested_store_id
+                        ),
+                        None,
+                    )
+                else:
+                    raw_item_id = msg.get("itemId")
+                    item_type = str(msg.get("itemType") or "").strip().lower()
+                    if (
+                        item_type in {"block", "seed"}
+                        and isinstance(raw_item_id, int)
+                        and not isinstance(raw_item_id, bool)
+                        and raw_item_id >= 0
+                    ):
+                        store_entry = next(
+                            (
+                                entry for entry in load_store_catalog()
+                                if entry.get("itemType") == item_type
+                                and entry.get("itemId") == raw_item_id
+                            ),
+                            None,
+                        )
+                if store_entry is None:
+                    await ws_send(websocket, {
+                        "type": "store_purchase_result",
+                        "ok": False,
+                        "message": "That store entry is invalid or no longer available.",
+                    })
+                    continue
+
+                profile_identity = get_client_profile_identity(client)
+                if profile_identity is None:
+                    await ws_send(websocket, {
+                        "type": "store_purchase_result",
+                        "ok": False,
+                        "message": "Your profile could not be verified.",
+                    })
+                    continue
+
+                try:
+                    if store_entry.get("kind") == "bundle":
+                        bundle_contents = [
+                            (
+                                str(content.get("itemType") or ""),
+                                int(content.get("itemId", -1)),
+                                int(content.get("count", 0)),
+                            )
+                            for content in store_entry.get("items", [])
+                            if isinstance(content, dict)
+                        ]
+                    else:
+                        bundle_contents = [(
+                            str(store_entry.get("itemType") or ""),
+                            int(store_entry.get("itemId", -1)),
+                            1,
+                        )]
+                    gems, inventory = await asyncio.to_thread(
+                        purchase_profile_store_items,
+                        profile_identity[0],
+                        profile_identity[1],
+                        bundle_contents,
+                        int(store_entry["price"]),
+                    )
+                except (LookupError, ValueError, TypeError, OverflowError) as error:
+                    await ws_send(websocket, {
+                        "type": "store_purchase_result",
+                        "ok": False,
+                        "message": str(error),
+                    })
+                    continue
+
+                player["gems"] = gems
+                player["inventory"] = inventory
+                await ws_send(websocket, {
+                    "type": "store_purchase_result",
+                    "ok": True,
+                    "storeId": store_entry_id(store_entry),
+                    "name": str(store_entry.get("name") or ""),
+                })
+                await ws_send(websocket, {"type": "gems_update", "gems": gems})
+                await ws_send(websocket, {
+                    "type": "inventory_update",
+                    "inventory": inventory_to_client_payload(inventory),
+                })
                 continue
 
             if msg_type == "set_skin_color":

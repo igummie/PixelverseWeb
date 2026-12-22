@@ -844,6 +844,372 @@
         display: none;
       }
 
+      .storeOverlay {
+        position: fixed;
+        inset: 0;
+        z-index: 45;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px;
+        background: rgba(2, 6, 23, 0.82);
+        pointer-events: auto;
+      }
+
+      .storeOverlay.hidden {
+        display: none;
+      }
+
+      .storePanel {
+        display: flex;
+        flex-direction: column;
+        width: min(920px, calc(100vw - 28px));
+        max-height: min(84vh, 760px);
+        padding: 18px;
+        overflow: hidden;
+        border: 1px solid #4b5563;
+        border-radius: 14px;
+        background: #101a29;
+        color: #f8fafc;
+        box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55);
+      }
+
+      .storeHeader {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid #334155;
+      }
+
+      .storeHeader h2 {
+        margin: 0 0 4px;
+        font-size: 22px;
+      }
+
+      .storeGemCount {
+        color: #fde68a;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .storeStatus {
+        min-height: 20px;
+        margin: 10px 0;
+        color: #cbd5e1;
+        font-size: 13px;
+      }
+
+      .storeGrid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+        gap: 12px;
+        overflow-y: auto;
+        padding: 2px 4px 4px 0;
+      }
+
+      .storeTile {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+        padding: 9px;
+        border: 1px solid #35475c;
+        border-radius: 10px;
+        background: #172235;
+        color: #e2e8f0;
+        text-align: left;
+      }
+
+      .storeTile:hover:not(:disabled) {
+        border-color: #7dd3fc;
+        background: #203249;
+      }
+
+      .storeThumbnail {
+        position: relative;
+        display: grid;
+        width: 100%;
+        aspect-ratio: 1;
+        place-items: center;
+        overflow: hidden;
+        border: 1px solid #40536a;
+        border-radius: 8px;
+        background: linear-gradient(145deg, #1f2e42, #0b1220);
+      }
+
+      .storeThumbnail canvas {
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+      }
+
+      .storeThumbnailImage {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .storePriceBadge {
+        position: absolute;
+        right: 5px;
+        bottom: 5px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 7px;
+        border: 1px solid rgba(250, 204, 21, .6);
+        border-radius: 999px;
+        background: rgba(10, 17, 26, .94);
+        color: #fde68a;
+        font-size: 13px;
+        font-weight: 800;
+        line-height: 1;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, .4);
+      }
+
+      .storePriceBadge svg {
+        width: 14px;
+        height: 14px;
+        fill: #facc15;
+        stroke: #fff2a6;
+        stroke-width: .65;
+      }
+
+      .storeTileName {
+        min-height: 36px;
+        color: #e2e8f0;
+        font-size: 13px;
+        font-weight: 650;
+        overflow-wrap: anywhere;
+      }
+
+      .storeThumbnail[role="button"] {
+        cursor: pointer;
+      }
+
+      .storeThumbnail[role="button"]:focus-visible,
+      .storeBundleDetailsButton:focus-visible {
+        outline: 2px solid #7dd3fc;
+        outline-offset: 2px;
+      }
+
+      .storeBundleDetailsButton {
+        width: 100%;
+        margin-bottom: 8px;
+        border: 1px solid #42637b;
+        border-radius: 7px;
+        padding: 7px 8px;
+        background: #20364a;
+        color: #d7f0ff;
+        font-size: 12px;
+      }
+
+      .storeBundleContents {
+        margin: 0 0 9px;
+        padding-left: 20px;
+        color: #cbd5e1;
+        font-size: 12px;
+      }
+
+      .storeBundleContents[hidden] {
+        display: none;
+      }
+
+      .storeBundleContents li {
+        margin: 3px 0;
+      }
+
+      .storeBuyButton,
+      .storeNevermindButton {
+        width: 100%;
+        border: 1px solid #b7791f;
+        border-radius: 7px;
+        padding: 8px 10px;
+        background: #8b5b13;
+        color: #fff7d6;
+        font-weight: 700;
+      }
+
+      .storeBuyButton:hover:not(:disabled) {
+        background: #a16c19;
+      }
+
+      .storeNevermindButton {
+        border-color: #526579;
+        background: #263648;
+        color: #e2e8f0;
+      }
+
+      .storeDetail {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        max-height: 72vh;
+        overflow-y: auto;
+      }
+
+      .storeDetail.hidden {
+        display: none;
+      }
+
+      .storeDetailMain {
+        display: grid;
+        grid-template-columns: minmax(140px, 200px) minmax(0, 1fr);
+        align-items: start;
+        gap: 24px;
+      }
+
+      .storeDetailBack {
+        justify-self: start;
+        border: 0;
+        padding: 0;
+        background: transparent;
+        color: #7dd3fc;
+      }
+
+      .storeDetailTitle {
+        margin: 0 0 2px;
+        font-size: 20px;
+      }
+
+      .storeDetailInfo {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .storeDetailThumbnail {
+        position: relative;
+        display: grid;
+        width: min(180px, 100%);
+        aspect-ratio: 1;
+        place-items: center;
+        overflow: hidden;
+        border: 1px solid #40536a;
+        border-radius: 8px;
+        background: linear-gradient(145deg, #1f2e42, #0b1220);
+      }
+
+      .storeDetailThumbnail .storeThumbnail {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        border-radius: 0;
+      }
+
+      .storeDetailDescription {
+        margin: 0;
+        color: #cbd5e1;
+        font-weight: 700;
+      }
+
+      .storeShopDescription {
+        margin: 0;
+        color: #d7e1eb;
+        font-size: 13px;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+
+      .storeDetailContents {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+        gap: 8px;
+        margin: 0;
+        max-height: 34vh;
+        overflow-y: auto;
+        padding: 2px;
+        color: #e2e8f0;
+      }
+
+      .storeContentTile {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        padding: 7px;
+        border: 1px solid #35475c;
+        border-radius: 8px;
+        background: #172235;
+      }
+
+      .storeContentIcon {
+        flex: 0 0 48px;
+        width: 48px;
+        height: 48px;
+        aspect-ratio: auto;
+        border-radius: 6px;
+      }
+
+      .storeContentText {
+        display: grid;
+        gap: 3px;
+        min-width: 0;
+      }
+
+      .storeContentName {
+        overflow-wrap: anywhere;
+        font-size: 13px;
+      }
+
+      .storeContentCount {
+        color: #9eb0bd;
+        font-size: 12px;
+      }
+
+      .storeDetailFooter {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .storeDetailPrice {
+        color: #fde68a;
+        font-size: 18px;
+        font-weight: 800;
+      }
+
+      .storeDetailActions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+      }
+
+      .storeDetailActions button {
+        width: auto;
+        min-width: 120px;
+      }
+
+      .storeEmpty {
+        margin: 20px 0;
+        color: #94a3b8;
+        text-align: center;
+      }
+
+      @media (max-width: 520px) {
+        .storeDetailMain {
+          grid-template-columns: 1fr;
+        }
+
+        .storeDetailThumbnail {
+          justify-self: center;
+        }
+
+        .storeDetailFooter {
+          align-items: stretch;
+          flex-direction: column;
+        }
+
+        .storeDetailActions {
+          justify-content: stretch;
+        }
+      }
+
       .pausePanel {
         width: min(320px, calc(100vw - 28px));
         background: #0b1220;

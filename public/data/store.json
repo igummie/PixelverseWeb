@@ -1,0 +1,91 @@
+{
+  "items": [
+    {
+      "kind": "item",
+      "storeId": "block:67",
+      "itemType": "block",
+      "itemId": 67,
+      "name": "World Lock",
+      "description": "Protect your world!",
+      "price": 10,
+      "thumbnailUrl": null
+    },
+    {
+      "kind": "bundle",
+      "bundleId": "6ca8f57b1afe472ba0491770bf2b2ad3",
+      "storeId": "bundle:6ca8f57b1afe472ba0491770bf2b2ad3",
+      "name": "Colored Seeds",
+      "description": "All the colored seeds for all your colored needs!",
+      "price": 10,
+      "thumbnailUrl": null,
+      "items": [
+        {
+          "itemType": "seed",
+          "itemId": 43,
+          "count": 5,
+          "name": "WHITE_BLOCK Seed"
+        },
+        {
+          "itemType": "seed",
+          "itemId": 44,
+          "count": 5,
+          "name": "RED_BLOCK Seed"
+        },
+        {
+          "itemType": "seed",
+          "itemId": 45,
+          "count": 5,
+          "name": "ORANGE_BLOCK Seed"
+        },
+        {
+          "itemType": "seed",
+          "itemId": 46,
+          "count": 5,
+          "name": "YELLOW_BLOCK Seed"
+        },
+        {
+          "itemType": "seed",
+          "itemId": 47,
+          "count": 5,
+          "name": "GREEN_BLOCK Seed"
+        },
+        {
+          "itemType": "seed",
+          "itemId": 48,
+          "count": 5,
+          "name": "TEAL_BLOCK Seed"
+        },
+        {
+          "itemType": "seed",
+          "itemId": 49,
+          "count": 5,
+          "name": "BLUE_BLOCK Seed"
+        },
+        {
+          "itemType": "seed",
+          "itemId": 50,
+          "count": 5,
+          "name": "PURPLE_BLOCK Seed"
+        },
+        {
+          "itemType": "seed",
+          "itemId": 51,
+          "count": 5,
+          "name": "GREY_BLOCK Seed"
+        },
+        {
+          "itemType": "seed",
+          "itemId": 52,
+          "count": 5,
+          "name": "BLACK_BLOCK Seed"
+        },
+        {
+          "itemType": "seed",
+          "itemId": 53,
+          "count": 5,
+          "name": "BROWN_BLOCK Seed"
+        }
+      ]
+    }
+  ]
+}

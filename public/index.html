@@ -113,11 +113,45 @@
               </label>
               <button id="pauseExitWorldBtn" type="button">Exit world</button>
               <button id="pauseRespawnBtn" type="button">Respawn</button>
+              <button id="pauseStoreBtn" type="button">Gem Store</button>
               <button id="pauseOptionsBtn" type="button">Debug Options</button>
               <button id="pauseLogoutBtn" type="button">Logout</button>
               <button id="pauseBackBtn" type="button">Back</button>
             </div>
           </div>
+        </div>
+        <div id="storeOverlay" class="storeOverlay hidden" role="dialog" aria-modal="true" aria-labelledby="storeTitle">
+          <section class="storePanel">
+            <header class="storeHeader">
+              <div>
+                <h2 id="storeTitle">Gem Store</h2>
+                <span id="storeGemCount" class="storeGemCount">💎 0 gems</span>
+              </div>
+              <button id="storeCloseBtn" type="button" aria-label="Close store">Close</button>
+            </header>
+            <p id="storeStatus" class="storeStatus" role="status">Loading store…</p>
+            <div id="storeGrid" class="storeGrid"></div>
+            <p id="storeEmpty" class="storeEmpty hidden">The store is empty right now.</p>
+            <section id="storeDetail" class="storeDetail hidden" aria-labelledby="storeDetailTitle">
+              <button id="storeDetailBackBtn" class="storeDetailBack" type="button">‹ Store</button>
+              <div class="storeDetailMain">
+                <div id="storeDetailThumbnail" class="storeDetailThumbnail"></div>
+                <div class="storeDetailInfo">
+                  <h3 id="storeDetailTitle"></h3>
+                  <p id="storeShopDescription" class="storeShopDescription hidden"></p>
+                  <p id="storeDetailDescription" class="storeDetailDescription"></p>
+                  <div id="storeDetailContents" class="storeDetailContents"></div>
+                </div>
+              </div>
+              <div class="storeDetailFooter">
+                <div id="storeDetailPrice" class="storeDetailPrice"></div>
+                <div class="storeDetailActions">
+                  <button id="storeDetailBuyBtn" class="storeBuyButton" type="button">Buy</button>
+                  <button id="storeDetailNevermindBtn" class="storeNevermindButton" type="button">Nevermind</button>
+                </div>
+              </div>
+            </section>
+          </section>
         </div>
         <div id="debugOverlay" class="debugOverlay hidden">
           <div class="debugHead">

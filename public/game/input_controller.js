@@ -10,6 +10,8 @@ export function createInputController({ state, screens, canvas, constants, actio
     setCameraZoom,
     sendWs,
     pauseMenu,
+    isStoreOpen,
+    closeStore,
     getSelectedInventoryItem,
     getCreativePlacement,
     isCreativeEnabled,
@@ -27,6 +29,10 @@ export function createInputController({ state, screens, canvas, constants, actio
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && screens.game.classList.contains("active")) {
         event.preventDefault();
+        if (isStoreOpen?.()) {
+          closeStore?.();
+          return;
+        }
         if (isWorldLockSettingsOpen?.()) {
           closeWorldLockSettings?.();
           return;
@@ -45,6 +51,11 @@ export function createInputController({ state, screens, canvas, constants, actio
       }
 
       if (pauseMenu.isPauseMenuOpen()) {
+        event.preventDefault();
+        return;
+      }
+
+      if (isStoreOpen?.()) {
         event.preventDefault();
         return;
       }
@@ -123,7 +134,7 @@ export function createInputController({ state, screens, canvas, constants, actio
     });
 
     document.addEventListener("keyup", (event) => {
-      if (pauseMenu.isPauseMenuOpen()) {
+      if (pauseMenu.isPauseMenuOpen() || isStoreOpen?.()) {
         return;
       }
 

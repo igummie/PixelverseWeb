@@ -754,7 +754,9 @@ def get_or_create_guest_profile(device_id: str) -> dict[str, Any] | None:
             """,
             (normalized_device_id, guest_username, 0, 20, now, now),
         )
-        profile_id = int(cursor.lastrowid)
+        profile_id = cursor.lastrowid
+        if profile_id is None:
+            raise RuntimeError("Failed to create guest profile")
 
     return {
         "id": profile_id,
@@ -829,7 +831,10 @@ def get_or_create_sbox_profile(steam_id: str, display_name: str) -> dict[str, An
                 """,
                 (normalized_steam_id, username, now),
             )
-            profile_id = int(cursor.lastrowid)
+            new_profile_id = cursor.lastrowid
+            if new_profile_id is None:
+                raise RuntimeError("Failed to create s&box profile")
+            profile_id = new_profile_id
 
         profile = conn.execute(
             "SELECT id, username, gems, inventory_json, inventory_slots FROM sbox_profiles WHERE id = ?",
@@ -888,11 +893,6 @@ def set_guest_profile_inventory_slots(profile_id: int, slots: int) -> None:
             "UPDATE guest_profiles SET inventory_slots = ? WHERE id = ?",
             (slots_val, profile_id),
         )
-
-    try:
-        return max(0, int(row["gems"]))
-    except Exception:
-        return 0
 
 
 def set_guest_profile_gems(profile_id: int, gems: int) -> None:
@@ -995,6 +995,84 @@ def set_sbox_profile_inventory(profile_id: int, inventory: dict[str, int]) -> No
             "UPDATE sbox_profiles SET inventory_json = ? WHERE id = ?",
             (serialize_inventory_json(inventory), profile_id),
         )
+
+
+def purchase_profile_store_item(
+    profile_type: str,
+    profile_id: int,
+    item_type: str,
+    item_id: int,
+    price: int,
+) -> tuple[int, dict[str, int]]:
+    return purchase_profile_store_items(
+        profile_type,
+        profile_id,
+        [(item_type, item_id, 1)],
+        price,
+    )
+
+
+def purchase_profile_store_items(
+    profile_type: str,
+    profile_id: int,
+    items: list[tuple[str, int, int]],
+    price: int,
+) -> tuple[int, dict[str, int]]:
+    tables = {"user": "users", "guest": "guest_profiles", "sbox": "sbox_profiles"}
+    if profile_type not in tables or profile_id <= 0:
+        raise LookupError("Profile not found")
+    if not items or len(items) > 100:
+        raise ValueError("Invalid store bundle")
+    if isinstance(price, bool) or price < 0:
+        raise ValueError("Invalid store price")
+
+    additions: dict[str, int] = {}
+    for item_type, item_id, count in items:
+        normalized_type = str(item_type or "").strip().lower()
+        if (
+            normalized_type not in {"block", "seed"}
+            or isinstance(item_id, bool)
+            or not isinstance(item_id, int)
+            or item_id < 0
+            or isinstance(count, bool)
+            or not isinstance(count, int)
+            or count < 1
+            or count > 999
+        ):
+            raise ValueError("Invalid store bundle item")
+        inventory_key = make_inventory_key(normalized_type, item_id)
+        additions[inventory_key] = additions.get(inventory_key, 0) + count
+
+    table = tables[profile_type]
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            f"SELECT gems, inventory_json, inventory_slots FROM {table} WHERE id = ?",
+            (profile_id,),
+        ).fetchone()
+        if row is None:
+            raise LookupError("Profile not found")
+
+        gems = max(0, int(row["gems"] or 0))
+        inventory = parse_inventory_json(row["inventory_json"])
+        slots = max(1, int(row["inventory_slots"] or 20))
+        if gems < price:
+            raise ValueError("You do not have enough gems.")
+        new_slots = sum(1 for key in additions if int(inventory.get(key, 0)) == 0)
+        if len(inventory) + new_slots > slots:
+            raise ValueError("Not enough inventory space. Please free up some inventory slots and try again.")
+        for key, count in additions.items():
+            if int(inventory.get(key, 0)) + count > 1_000_000_000:
+                raise ValueError("You cannot carry any more of this item.")
+        for key, count in additions.items():
+            inventory[key] = int(inventory.get(key, 0)) + count
+        gems -= price
+        conn.execute(
+            f"UPDATE {table} SET gems = ?, inventory_json = ? WHERE id = ?",
+            (gems, serialize_inventory_json(inventory), profile_id),
+        )
+
+    return gems, inventory
 
 
 def hash_password(password: str) -> str:

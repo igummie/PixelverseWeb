@@ -158,6 +158,23 @@ const pauseExitWorldBtn = document.getElementById("pauseExitWorldBtn");
 const pauseRespawnBtn = document.getElementById("pauseRespawnBtn");
 const pauseOptionsBtn = document.getElementById("pauseOptionsBtn");
 const skinColorInput = document.getElementById("skinColorInput");
+const pauseStoreBtn = document.getElementById("pauseStoreBtn");
+const storeOverlay = document.getElementById("storeOverlay");
+const storeCloseBtn = document.getElementById("storeCloseBtn");
+const storeGemCount = document.getElementById("storeGemCount");
+const storeStatus = document.getElementById("storeStatus");
+const storeGrid = document.getElementById("storeGrid");
+const storeEmpty = document.getElementById("storeEmpty");
+const storeDetail = document.getElementById("storeDetail");
+const storeDetailTitle = document.getElementById("storeDetailTitle");
+const storeDetailThumbnail = document.getElementById("storeDetailThumbnail");
+const storeShopDescription = document.getElementById("storeShopDescription");
+const storeDetailDescription = document.getElementById("storeDetailDescription");
+const storeDetailContents = document.getElementById("storeDetailContents");
+const storeDetailPrice = document.getElementById("storeDetailPrice");
+const storeDetailBuyBtn = document.getElementById("storeDetailBuyBtn");
+const storeDetailBackBtn = document.getElementById("storeDetailBackBtn");
+const storeDetailNevermindBtn = document.getElementById("storeDetailNevermindBtn");
 const playerPlaceholderImage = new Image();
 playerPlaceholderImage.src = "/assets/sprites/player_placeholder.png";
 const tintedPlayerSpriteCache = new Map();
@@ -877,6 +894,211 @@ const pauseMenu = createPauseMenuController({
   },
 });
 
+function renderStore() {
+  storeGemCount.textContent = `💎 ${Math.max(0, Number(state.gems) || 0)} gems`;
+  storeGrid.replaceChildren();
+  const items = Array.isArray(state.storeItems) ? state.storeItems : [];
+  storeEmpty.classList.toggle("hidden", items.length > 0);
+  const selected = items.find((item) => getStoreEntryKey(item) === state.selectedStoreId);
+  storeGrid.classList.toggle("hidden", !!selected);
+  storeDetail.classList.toggle("hidden", !selected);
+  if (selected) {
+    renderStoreDetail(selected);
+    return;
+  }
+  state.selectedStoreId = "";
+  storeStatus.classList.toggle("hidden", items.length > 0 || !storeStatus.textContent);
+  for (const item of items) {
+    const tile = document.createElement("button");
+    tile.className = "storeTile";
+    tile.type = "button";
+    tile.setAttribute("aria-label", `${item.name || "Store item"}: ${item.price} gems. Open details.`);
+    const thumbnail = createStoreThumbnail(item, 96);
+    const priceBadge = document.createElement("span");
+    priceBadge.className = "storePriceBadge";
+    priceBadge.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 14 6 8 15 2 6 8 1Zm0 2.2L4.4 6l3.6 6 3.6-6L8 3.2ZM2 6h12" /></svg>';
+    const price = document.createElement("span");
+    price.textContent = String(Math.max(0, Number(item.price) || 0));
+    priceBadge.append(price);
+    thumbnail.append(priceBadge);
+    const name = document.createElement("span");
+    name.className = "storeTileName";
+    name.textContent = item.name || (item.kind === "bundle" ? "Bundle" : `${item.itemType} ${item.itemId}`);
+    tile.append(thumbnail, name);
+    tile.addEventListener("click", () => {
+      state.selectedStoreId = getStoreEntryKey(item);
+      storeStatus.textContent = "";
+      renderStore();
+    });
+    storeGrid.append(tile);
+  }
+}
+
+function createStoreThumbnail(item, size) {
+  const thumbnail = document.createElement("div");
+  thumbnail.className = "storeThumbnail";
+  if (item.thumbnailUrl) {
+    const image = document.createElement("img");
+    image.className = "storeThumbnailImage";
+    image.src = item.thumbnailUrl;
+    image.alt = "";
+    image.draggable = false;
+    thumbnail.append(image);
+    return thumbnail;
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  context.imageSmoothingEnabled = false;
+  if (item.kind === "bundle") {
+    drawStoreBundle(canvas, item.items || []);
+  } else {
+    const sprite = getItemDropSprite(item.itemId, item.itemType);
+    if (sprite) {
+      const inset = Math.round(canvas.width * 0.14);
+      context.drawImage(sprite, inset, inset, canvas.width - inset * 2, canvas.height - inset * 2);
+    } else {
+      context.fillStyle = "#cbd5e1";
+      context.font = "bold 13px sans-serif";
+      context.textAlign = "center";
+      context.fillText(`#${item.itemId}`, canvas.width / 2, canvas.height / 2);
+    }
+  }
+  thumbnail.append(canvas);
+  return thumbnail;
+}
+
+function renderStoreDetail(item) {
+  storeStatus.classList.toggle("hidden", !storeStatus.textContent);
+  const isBundle = item.kind === "bundle";
+  const name = item.name || (isBundle ? "Bundle" : `${item.itemType} ${item.itemId}`);
+  storeDetailTitle.textContent = name;
+  storeDetailThumbnail.replaceChildren(createStoreThumbnail(item, 180));
+  storeShopDescription.textContent = item.description || "";
+  storeShopDescription.classList.toggle("hidden", !storeShopDescription.textContent);
+  storeDetailDescription.textContent = "Bundle contents";
+  storeDetailDescription.classList.toggle("hidden", !isBundle);
+  storeDetailContents.replaceChildren();
+  const contents = isBundle ? item.items || [] : [];
+  for (const content of contents) {
+    const tile = document.createElement("article");
+    tile.className = "storeContentTile";
+    const thumbnail = createStoreThumbnail({
+      kind: "item",
+      itemType: content.itemType,
+      itemId: content.itemId,
+    }, 56);
+    thumbnail.classList.add("storeContentIcon");
+    const text = document.createElement("div");
+    text.className = "storeContentText";
+    const contentName = document.createElement("strong");
+    contentName.className = "storeContentName";
+    contentName.textContent = (content.name || `${content.itemType} ${content.itemId}`).replace(/_/g, " ");
+    const count = document.createElement("span");
+    count.className = "storeContentCount";
+    count.textContent = `× ${content.count}`;
+    text.append(contentName, count);
+    tile.append(thumbnail, text);
+    storeDetailContents.append(tile);
+  }
+  storeDetailPrice.textContent = `💎 ${Math.max(0, Number(item.price) || 0)} gems`;
+  const pending = state.storePurchasesPending.has(getStoreEntryKey(item));
+  storeDetailBuyBtn.textContent = pending ? "Buying…" : "Buy";
+  storeDetailBuyBtn.disabled = pending || state.storePurchasesPending.size > 0 || !state.connected;
+  storeDetailNevermindBtn.disabled = pending;
+}
+
+function drawStoreBundle(canvas, contents) {
+  const context = canvas.getContext("2d");
+  const shown = contents.slice(0, 4);
+  const positions = {
+    1: [[0.2, 0.2, 0.6]],
+    2: [[0.08, 0.24, 0.48], [0.44, 0.24, 0.48]],
+    3: [[0.08, 0.08, 0.43], [0.49, 0.08, 0.43], [0.29, 0.49, 0.43]],
+    4: [[0.08, 0.08, 0.4], [0.52, 0.08, 0.4], [0.08, 0.52, 0.4], [0.52, 0.52, 0.4]],
+  };
+  for (const [index, content] of shown.entries()) {
+    const sprite = getItemDropSprite(content.itemId, content.itemType);
+    if (!sprite) continue;
+    const [left, top, size] = positions[shown.length][index];
+    const x = left * canvas.width;
+    const y = top * canvas.height;
+    const dimension = size * canvas.width;
+    context.drawImage(sprite, x, y, dimension, dimension);
+    if (content.count > 1) {
+      context.fillStyle = "rgba(10, 17, 26, .92)";
+      context.fillRect(x + dimension - 27, y + dimension - 17, 27, 17);
+      context.fillStyle = "#fff";
+      context.font = "bold 11px sans-serif";
+      context.textAlign = "center";
+      context.fillText(`×${content.count}`, x + dimension - 13.5, y + dimension - 5);
+    }
+  }
+  if (contents.length > 4) {
+    context.fillStyle = "rgba(10, 17, 26, .94)";
+    context.fillRect(3, canvas.height - 22, 37, 19);
+    context.fillStyle = "#fff";
+    context.font = "bold 12px sans-serif";
+    context.textAlign = "center";
+    context.fillText(`+${contents.length - 4}`, 21, canvas.height - 8);
+  }
+}
+
+function getStoreEntryKey(item) {
+  return item.storeId || `${item.itemType}:${item.itemId}`;
+}
+
+function openStore() {
+  pauseMenu.setPauseMenuOpen(false);
+  state.storeOpen = true;
+  state.keys.clear();
+  state.jumpQueued = false;
+  state.selectedStoreId = "";
+  storeOverlay.classList.remove("hidden");
+  storeStatus.textContent = state.storeItems.length ? "" : "The store is empty right now.";
+  renderStore();
+}
+
+function closeStoreDetails() {
+  state.selectedStoreId = "";
+  storeStatus.textContent = "";
+  renderStore();
+}
+
+function buySelectedStoreItem() {
+  const item = state.storeItems.find((entry) => entry.storeId === state.selectedStoreId);
+  if (!item || state.storePurchasesPending.size > 0) return;
+  const key = getStoreEntryKey(item);
+  state.storePurchasesPending.add(key);
+  storeStatus.textContent = `Purchasing ${item.name || "item"}…`;
+  renderStoreDetail(item);
+  if (!sendWs({ type: "buy_store_item", storeId: key })) {
+    state.storePurchasesPending.delete(key);
+    storeStatus.textContent = "Could not send purchase: disconnected from the world server.";
+    renderStoreDetail(item);
+  }
+}
+
+storeDetailBuyBtn?.addEventListener("click", buySelectedStoreItem);
+storeDetailBackBtn?.addEventListener("click", closeStoreDetails);
+storeDetailNevermindBtn?.addEventListener("click", closeStoreDetails);
+
+function closeStore() {
+  if (!state.storeOpen) return;
+  state.storeOpen = false;
+  state.selectedStoreId = "";
+  storeOverlay.classList.add("hidden");
+  pauseMenu.setPauseMenuOpen(true);
+}
+
+pauseStoreBtn?.addEventListener("click", openStore);
+storeCloseBtn?.addEventListener("click", closeStore);
+storeOverlay?.addEventListener("click", (event) => {
+  if (event.target === storeOverlay) closeStore();
+});
+
 const inputController = createInputController({
   state,
   screens,
@@ -894,6 +1116,8 @@ const inputController = createInputController({
     setCameraZoom,
     sendWs,
     pauseMenu,
+    isStoreOpen: () => state.storeOpen,
+    closeStore,
     getChatInputValue: () => chatInput?.value || "",
     getSelectedInventoryItem: () => {
       const itemId = Number(state.selectedItemId);
@@ -1972,6 +2196,16 @@ function handleSocketMessage(msg) {
   if (msg.type === "gems_update") {
     state.gems = Math.max(0, Number(msg.gems) || 0);
     updateGemUi();
+    if (state.storeOpen) renderStore();
+    return;
+  }
+
+  if (msg.type === "store_purchase_result") {
+    state.storePurchasesPending.clear();
+    storeStatus.textContent = msg.ok
+      ? `Purchased ${String(msg.name || "item")}.`
+      : String(msg.message || "The purchase could not be completed.");
+    renderStore();
     return;
   }
 
@@ -2066,6 +2300,9 @@ function handleSocketMessage(msg) {
     resetReconnectState();
     closeDoorWrench();
     state.world = msg.world;
+    state.storeItems = Array.isArray(msg.store) ? msg.store : [];
+    state.storePurchasesPending.clear();
+    state.selectedStoreId = "";
     state.world.doorConfigs = state.world.doorConfigs || {};
     state.worldLock = msg.world.worldLock || null;
     state.worldEditOverlay = false;
@@ -2494,6 +2731,7 @@ function handleSocketMessage(msg) {
   if (msg.type === "gem_count") {
     state.gems = Number(msg.gems || 0);
     updateGemUi();
+    if (state.storeOpen) renderStore();
     return;
   }
 
@@ -2858,6 +3096,13 @@ inventory.renderInventoryDrawer();
 
 function update() {
   if (!state.world || !state.selfId) {
+    return;
+  }
+
+  if (state.storeOpen) {
+    state.keys.clear();
+    state.jumpQueued = false;
+    state.lastUpdateAt = performance.now();
     return;
   }
 

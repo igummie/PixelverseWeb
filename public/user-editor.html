@@ -17,6 +17,7 @@
       <a href="/news-editor.html">News</a>
       <a href="/sound-editor.html">Sound</a>
       <a href="/item-manager.html">Items</a>
+      <a href="/store-editor.html">Store</a>
       <a href="/world-editor.html">World</a>
       <a class="active" href="/user-editor.html">Users</a>
     </nav>
@@ -909,8 +910,8 @@
         if (canEditProfileData) {
           const gemsValue = Number(gems.value);
           const slotsValue = Number(inventorySlots.value);
-          if (!Number.isInteger(gemsValue) || gemsValue < 0 || gemsValue > 1_000_000_000) {
-            status.textContent = "Gems must be a whole number from 0 to 1,000,000,000.";
+          if (!Number.isInteger(gemsValue) || gemsValue < 0 || gemsValue > 999_999_999) {
+            status.textContent = "Gems must be a whole number from 0 to 999,999,999.";
             return;
           }
           if (!Number.isInteger(slotsValue) || slotsValue < 1 || slotsValue > 1000) {

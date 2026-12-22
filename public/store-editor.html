@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pixelverse Store Editor</title>
+    <link rel="stylesheet" href="/styles/store-editor.css?v=3" />
+  </head>
+  <body>
+    <nav class="editorSwitcher" aria-label="Editor Switcher">
+      <a href="/texture47-editor.html">Texture47</a>
+      <a href="/atlas-editor.html">Block</a>
+      <a href="/seed-editor.html">Seed</a>
+      <a href="/splice-editor.html">Splice</a>
+      <a href="/weather-editor.html">Weather</a>
+      <a href="/event-editor.html">Event</a>
+      <a href="/news-editor.html">News</a>
+      <a href="/sound-editor.html">Sound</a>
+      <a href="/item-manager.html">Items</a>
+      <a class="active" href="/store-editor.html">Store</a>
+      <a href="/world-editor.html">World</a>
+      <a href="/user-editor.html">Users</a>
+    </nav>
+
+    <main class="editor">
+      <header class="toolbar panel">
+        <div>
+          <h1>Store Editor</h1>
+          <p>Add single items or bundles of blocks and seeds. Players spend gems to buy an entire entry.</p>
+        </div>
+        <div class="toolbarActions">
+          <button id="reloadBtn" class="secondary" type="button">Reload</button>
+          <button id="saveBtn" type="button" disabled>Save store</button>
+        </div>
+        <span id="status" role="status">Loading store…</span>
+      </header>
+
+      <section class="panel addPanel">
+        <h2 id="entryEditorHeading">Add a store entry</h2>
+        <div class="addGrid">
+          <label>Entry type
+            <select id="entryTypeSelect">
+              <option value="item">Single item</option>
+              <option value="bundle">Bundle</option>
+            </select>
+          </label>
+          <label>Search catalog
+            <input id="searchInput" type="search" placeholder="Search by item name or ID" />
+          </label>
+          <label>Item
+            <select id="itemSelect" size="7" aria-label="Choose a block or seed"></select>
+          </label>
+          <div class="previewColumn">
+            <div class="previewFrame">
+              <canvas id="selectedPreview" width="128" height="128"></canvas>
+              <div class="priceBadge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 14 6 8 15 2 6 8 1Zm0 2.2L4.4 6l3.6 6 3.6-6L8 3.2ZM2 6h12" /></svg><span id="selectedPricePreview">0</span></div>
+            </div>
+            <label class="thumbnailUploadLabel">Custom thumbnail
+              <input id="thumbnailInput" type="file" accept="image/png,image/jpeg,image/webp" />
+            </label>
+            <strong id="selectedName">Choose an item</strong>
+            <span id="selectedKind" class="muted"></span>
+          </div>
+          <div class="entryFields">
+            <label>Store display name
+              <input id="nameInput" type="text" maxlength="64" placeholder="Use the item name" />
+            </label>
+            <label>Shop description
+              <textarea id="descriptionInput" maxlength="500" rows="3" placeholder="Optional details shown to players"></textarea>
+            </label>
+            <label id="bundleCountField" hidden>Quantity in bundle
+              <input id="bundleCountInput" type="number" min="1" max="999" step="1" value="1" />
+            </label>
+            <label>Price in gems
+              <input id="priceInput" type="number" min="0" max="999999999" step="1" value="0" />
+            </label>
+            <button id="addBtn" type="button" disabled>Add to store</button>
+            <button id="createBundleBtn" type="button" disabled>Create bundle</button>
+            <button id="cancelBundleEditBtn" class="secondary" type="button" hidden>Cancel bundle edit</button>
+          </div>
+        </div>
+        <div id="bundleDraftPanel" class="bundleDraftPanel" hidden>
+          <h3>Bundle contents</h3>
+          <ul id="bundleDraftList"></ul>
+          <p id="bundleDraftEmpty" class="muted">Choose an item and add it to this bundle.</p>
+        </div>
+      </section>
+
+      <section class="panel entriesPanel">
+        <div class="sectionHeading">
+          <div>
+            <h2>Store entries</h2>
+            <p class="muted">Single-item thumbnails use the selected item art; bundle thumbnails preview their contents. Prices appear at the bottom-right.</p>
+          </div>
+          <span id="entryCount" class="muted">0 entries</span>
+        </div>
+        <div id="entriesGrid" class="entriesGrid"></div>
+        <p id="emptyMessage" class="emptyMessage">No store entries yet. Add an item or create a bundle above.</p>
+      </section>
+    </main>
+    <script src="/store-editor.js?v=3"></script>
+  </body>
+</html>
