@@ -32,7 +32,18 @@ export function createPhysicsController({ state, settings }) {
     return 0;
   }
 
-  function getCollisionKind(tileId) {
+  function hasWorldAccess(world) {
+    const worldLock = world.worldLock ?? state.worldLock;
+    if (!worldLock || worldLock.publicAccess === true) {
+      return true;
+    }
+
+    const localPlayer = state.players?.get?.(state.selfId);
+    const worldRole = String(localPlayer?.worldRole || "").toLowerCase();
+    return worldRole === "owner" || worldRole === "admin";
+  }
+
+  function getCollisionKind(tileId, world, tileX, tileY) {
     if (!tileId) {
       return null;
     }
@@ -40,8 +51,15 @@ export function createPhysicsController({ state, settings }) {
     const block = state.blockDefs.get(tileId);
     const blockType = String(block?.BLOCK_TYPE || "SOLID").toUpperCase();
 
-    if (blockType === "BACKGROUND" || blockType === "DECO") {
+    if (blockType === "BACKGROUND" || blockType === "DECO" || blockType === "DOOR_ENTERABLE") {
       return null;
+    }
+
+    if (blockType === "DOOR_WALKABLE") {
+      const index = tileY * world.width + tileX;
+      return world.doorConfigs?.[index]?.walkable === true || hasWorldAccess(world)
+        ? null
+        : "solid";
     }
 
     if (blockType === "PLATFORM") {
@@ -52,12 +70,22 @@ export function createPhysicsController({ state, settings }) {
   }
 
   function getCollisionKindAt(world, tileX, tileY) {
-    const foregroundKind = getCollisionKind(getForegroundTileId(world, tileX, tileY));
+    const foregroundKind = getCollisionKind(
+      getForegroundTileId(world, tileX, tileY),
+      world,
+      tileX,
+      tileY,
+    );
     if (foregroundKind) {
       return foregroundKind;
     }
 
-    return getCollisionKind(getBackgroundTileId(world, tileX, tileY));
+    return getCollisionKind(
+      getBackgroundTileId(world, tileX, tileY),
+      world,
+      tileX,
+      tileY,
+    );
   }
 
   function resolveHorizontal(world, oldX, oldY, proposedX) {

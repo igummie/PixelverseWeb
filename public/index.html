@@ -167,6 +167,7 @@
         <div id="worldLockToolbar" class="worldLockToolbar hidden" aria-live="polite">
           <strong>World edit overlay</strong>
           <span id="worldLockStatus">Press Tab to toggle this overlay.</span>
+          <span>Click a door in wrench mode (Tab), or right-click one at any time, to edit it.</span>
           <button id="placeWorldLockBtn" type="button">Place World Lock</button>
         </div>
         <div id="inventoryOverlayRegion" class="inventoryOverlayRegion">
@@ -206,6 +207,42 @@
           <div id="worldLockAdminList"></div>
         </div>
         <div id="worldLockSettingsError" class="error" role="status"></div>
+      </div>
+    </div>
+
+    <div id="doorWrenchOverlay" class="doorWrenchOverlay hidden" role="dialog" aria-modal="true" aria-labelledby="doorWrenchTitle">
+      <div class="doorWrenchCard">
+        <div class="worldLockSettingsHeader">
+          <strong id="doorWrenchTitle">Door Wrench</strong>
+          <button id="doorWrenchClose" type="button" aria-label="Close door settings">Close</button>
+        </div>
+        <div id="doorEnterableFields">
+          <label class="doorWrenchField" for="doorIdInput">
+            Door ID
+            <input id="doorIdInput" type="text" maxlength="32" autocomplete="off" />
+          </label>
+          <label class="doorWrenchField" for="doorTargetWorldInput">
+            Destination world
+            <input id="doorTargetWorldInput" type="text" maxlength="24" autocomplete="off" />
+          </label>
+          <label class="doorWrenchField" for="doorTargetIdInput">
+            Destination door ID
+            <input id="doorTargetIdInput" type="text" maxlength="32" autocomplete="off" />
+          </label>
+          <p class="doorWrenchHint">Leave Destination door ID empty to arrive at the world's main door.</p>
+        </div>
+        <div id="doorWalkableFields" class="hidden">
+          <label class="doorWrenchToggle" for="doorWalkableInput">
+            <input id="doorWalkableInput" type="checkbox" />
+            Allow players without world access to pass through
+          </label>
+        </div>
+        <p id="doorWrenchPermission" class="doorWrenchHint"></p>
+        <div id="doorWrenchError" class="error" role="status"></div>
+        <div class="doorWrenchActions">
+          <button id="doorWrenchCancel" type="button">Cancel</button>
+          <button id="doorWrenchSave" type="button">Save</button>
+        </div>
       </div>
     </div>
 

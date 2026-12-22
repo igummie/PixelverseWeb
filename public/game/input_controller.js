@@ -16,8 +16,11 @@ export function createInputController({ state, screens, canvas, constants, actio
     dropSelectedInventorySeed,
     toggleWorldEditOverlay,
     handleWorldTileClick,
+    handleDoorTileClick,
     isWorldLockSettingsOpen,
     closeWorldLockSettings,
+    isDoorWrenchOpen,
+    closeDoorWrench,
   } = actions;
 
   function bindControls() {
@@ -26,6 +29,10 @@ export function createInputController({ state, screens, canvas, constants, actio
         event.preventDefault();
         if (isWorldLockSettingsOpen?.()) {
           closeWorldLockSettings?.();
+          return;
+        }
+        if (isDoorWrenchOpen?.()) {
+          closeDoorWrench?.();
           return;
         }
         if (pauseMenu.isPauseMenuOpen()) {
@@ -39,6 +46,10 @@ export function createInputController({ state, screens, canvas, constants, actio
 
       if (pauseMenu.isPauseMenuOpen()) {
         event.preventDefault();
+        return;
+      }
+
+      if (isDoorWrenchOpen?.()) {
         return;
       }
 
@@ -157,6 +168,12 @@ export function createInputController({ state, screens, canvas, constants, actio
 
       const isRightClick = button === 2;
 
+      if (isRightClick || state.worldEditOverlay) {
+        if (handleDoorTileClick?.(tileX, tileY)) {
+          return;
+        }
+      }
+
       if (isRightClick) {
         const creativeEnabled = !!isCreativeEnabled?.();
         if (creativeEnabled) {
@@ -250,7 +267,7 @@ export function createInputController({ state, screens, canvas, constants, actio
     }
 
     canvas.addEventListener("mousedown", (event) => {
-      if (!state.world) {
+      if (!state.world || isDoorWrenchOpen?.()) {
         return;
       }
 
@@ -269,6 +286,10 @@ export function createInputController({ state, screens, canvas, constants, actio
       stopHeldAction();
       heldActionButton = event.button;
       performPointerAction(heldActionButton);
+      if (isDoorWrenchOpen?.()) {
+        stopHeldAction();
+        return;
+      }
       heldActionIntervalId = window.setInterval(() => {
         performPointerAction(heldActionButton);
       }, BUILD_BREAK_ACTION_INTERVAL_MS);

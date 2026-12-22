@@ -171,6 +171,19 @@ const worldLockPlayerSelect = document.getElementById("worldLockPlayerSelect");
 const worldLockGrantBtn = document.getElementById("worldLockGrantBtn");
 const worldLockAdminList = document.getElementById("worldLockAdminList");
 const worldLockSettingsError = document.getElementById("worldLockSettingsError");
+const doorWrenchOverlay = document.getElementById("doorWrenchOverlay");
+const doorWrenchClose = document.getElementById("doorWrenchClose");
+const doorEnterableFields = document.getElementById("doorEnterableFields");
+const doorWalkableFields = document.getElementById("doorWalkableFields");
+const doorIdInput = document.getElementById("doorIdInput");
+const doorTargetWorldInput = document.getElementById("doorTargetWorldInput");
+const doorTargetIdInput = document.getElementById("doorTargetIdInput");
+const doorWalkableInput = document.getElementById("doorWalkableInput");
+const doorWrenchPermission = document.getElementById("doorWrenchPermission");
+const doorWrenchError = document.getElementById("doorWrenchError");
+const doorWrenchSave = document.getElementById("doorWrenchSave");
+const doorWrenchCancel = document.getElementById("doorWrenchCancel");
+let activeDoorWrenchTile = null;
 const newsOverlay = document.getElementById("newsOverlay");
 const newsBody = document.getElementById("newsBody");
 const newsActions = document.getElementById("newsActions");
@@ -814,8 +827,11 @@ const inputController = createInputController({
     dropSelectedInventorySeed: inventory.dropSelectedInventorySeed,
     toggleWorldEditOverlay,
     handleWorldTileClick,
+    handleDoorTileClick,
     isWorldLockSettingsOpen: () => !worldLockSettingsOverlay.classList.contains("hidden"),
     closeWorldLockSettings,
+    isDoorWrenchOpen: () => !doorWrenchOverlay.classList.contains("hidden"),
+    closeDoorWrench,
   },
 });
 
@@ -1596,6 +1612,15 @@ function canManageWorldLock() {
   return String(player?.worldRole || "") === "owner";
 }
 
+function canEditDoorSettings() {
+  if (!state.worldLock) return false;
+  if (state.worldLock.publicAccess === true) {
+    return true;
+  }
+  const role = String(state.players.get(state.selfId)?.worldRole || "");
+  return role === "owner" || role === "admin";
+}
+
 function renderWorldLockToolbar() {
   if (!worldLockToolbar) {
     return;
@@ -1718,6 +1743,79 @@ function handleWorldTileClick(tileX, tileY) {
   return false;
 }
 
+function handleDoorTileClick(tileX, tileY) {
+  if (!state.world) {
+    return false;
+  }
+  const index = tileY * state.world.width + tileX;
+  const tileId = Number(state.world.foreground?.[index] || 0);
+  const blockType = String(state.blockDefs.get(tileId)?.BLOCK_TYPE || "").toUpperCase();
+  if (blockType !== "DOOR_ENTERABLE" && blockType !== "DOOR_WALKABLE") {
+    return false;
+  }
+
+  const config = state.world.doorConfigs?.[index] || {};
+  const canEdit = canEditDoorSettings();
+  activeDoorWrenchTile = { x: tileX, y: tileY, blockType };
+  doorEnterableFields.classList.toggle("hidden", blockType !== "DOOR_ENTERABLE");
+  doorWalkableFields.classList.toggle("hidden", blockType !== "DOOR_WALKABLE");
+  doorIdInput.value = String(config.doorId || "");
+  doorTargetWorldInput.value = String(config.targetWorld || "");
+  doorTargetIdInput.value = String(config.targetDoorId || "");
+  doorWalkableInput.checked = config.walkable === true;
+  for (const input of [doorIdInput, doorTargetWorldInput, doorTargetIdInput, doorWalkableInput]) {
+    input.disabled = !canEdit;
+  }
+  doorWrenchSave.disabled = !canEdit;
+  if (blockType === "DOOR_WALKABLE") {
+    const accessHint = "Players with world access can always pass through. This setting only grants passage to everyone else.";
+    const permissionHint = canEdit
+      ? ""
+      : state.worldLock
+        ? "Only the world owner/admin can edit doors unless public access is enabled."
+        : "Place a World Lock before assigning door settings.";
+    doorWrenchPermission.textContent = [accessHint, permissionHint].filter(Boolean).join(" ");
+  } else {
+    doorWrenchPermission.textContent = canEdit
+      ? "Door IDs are case-insensitive. Leave the destination door ID blank to use the world's main door."
+      : state.worldLock
+        ? "Only the world owner/admin can edit doors unless public access is enabled."
+        : "Place a World Lock before assigning door settings.";
+  }
+  doorWrenchError.textContent = "";
+  doorWrenchOverlay.classList.remove("hidden");
+  return true;
+}
+
+function closeDoorWrench() {
+  doorWrenchOverlay.classList.add("hidden");
+  activeDoorWrenchTile = null;
+}
+
+function saveDoorWrenchSettings() {
+  if (!activeDoorWrenchTile) {
+    return;
+  }
+  doorWrenchError.textContent = "";
+  const payload = {
+    type: "door_config_update",
+    x: activeDoorWrenchTile.x,
+    y: activeDoorWrenchTile.y,
+  };
+  if (activeDoorWrenchTile.blockType === "DOOR_ENTERABLE") {
+    payload.doorId = doorIdInput.value.trim();
+    payload.targetWorld = doorTargetWorldInput.value.trim();
+    payload.targetDoorId = doorTargetIdInput.value.trim();
+  } else {
+    payload.walkable = doorWalkableInput.checked;
+  }
+  if (!sendWs(payload)) {
+    doorWrenchError.textContent = "The world connection is unavailable.";
+    return;
+  }
+  doorWrenchError.textContent = "Saving door settings...";
+}
+
 function handleSocketMessage(msg) {
   if (msg.type === "connected") {
     state.selfId = msg.id;
@@ -1744,9 +1842,25 @@ function handleSocketMessage(msg) {
     return;
   }
 
+  if (msg.type === "door_travel") {
+    const world = String(msg.world || "").trim();
+    if (!world || !state.token) {
+      return;
+    }
+    sendWs({
+      type: "join_world",
+      world,
+      token: state.token,
+      arrivalDoorId: String(msg.arrivalDoorId || ""),
+    });
+    return;
+  }
+
   if (msg.type === "world_snapshot") {
     resetReconnectState();
+    closeDoorWrench();
     state.world = msg.world;
+    state.world.doorConfigs = state.world.doorConfigs || {};
     state.worldLock = msg.world.worldLock || null;
     state.worldEditOverlay = false;
     state.placingWorldLock = false;
@@ -1825,6 +1939,7 @@ function handleSocketMessage(msg) {
     state.world.background = Array.isArray(msg.background) ? msg.background : [];
     state.world.tiles = state.world.foreground;
     state.world.door = msg.door || state.world.door;
+    state.world.doorConfigs = msg.doorConfigs || {};
     if (Object.prototype.hasOwnProperty.call(msg, "worldLock")) {
       state.worldLock = msg.worldLock || null;
       renderWorldLockToolbar();
@@ -1848,6 +1963,27 @@ function handleSocketMessage(msg) {
   }
 
   if (!state.world) {
+    return;
+  }
+
+  if (msg.type === "door_config_updated") {
+    const index = Number(msg.y) * state.world.width + Number(msg.x);
+    if (Number.isInteger(index) && index >= 0 && index < state.world.foreground.length) {
+      state.world.doorConfigs = state.world.doorConfigs || {};
+      if (msg.config && typeof msg.config === "object") {
+        state.world.doorConfigs[index] = msg.config;
+      } else {
+        delete state.world.doorConfigs[index];
+      }
+    }
+    if (
+      activeDoorWrenchTile &&
+      activeDoorWrenchTile.x === Number(msg.x) &&
+      activeDoorWrenchTile.y === Number(msg.y) &&
+      msg.playerId === state.selfId
+    ) {
+      doorWrenchError.textContent = "Door settings saved.";
+    }
     return;
   }
 
@@ -2288,6 +2424,14 @@ worldLockSettingsClose.addEventListener("click", closeWorldLockSettings);
 worldLockSettingsOverlay.addEventListener("click", (event) => {
   if (event.target === worldLockSettingsOverlay) {
     closeWorldLockSettings();
+  }
+});
+doorWrenchClose.addEventListener("click", closeDoorWrench);
+doorWrenchCancel.addEventListener("click", closeDoorWrench);
+doorWrenchSave.addEventListener("click", saveDoorWrenchSettings);
+doorWrenchOverlay.addEventListener("click", (event) => {
+  if (event.target === doorWrenchOverlay) {
+    closeDoorWrench();
   }
 });
 worldLockPublicAccess.addEventListener("change", () => {

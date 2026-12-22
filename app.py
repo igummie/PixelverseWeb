@@ -123,6 +123,9 @@ WORLD_HEIGHT = 70
 DAMAGE_REGEN_MIN_SECONDS = 5.0
 DAMAGE_REGEN_MAX_SECONDS = 7.0
 PLAYER_PICKUP_RADIUS = 0.72
+PLAYER_COLLIDER_WIDTH = 0.72
+PLAYER_COLLIDER_HEIGHT = 0.92
+DOOR_INTERACTION_COOLDOWN_SECONDS = 0.35
 GEM_DENOMINATIONS = (100, 50, 10, 5, 1)
 GEM_DROP_SPAWN_RADIUS = 0.23
 GEM_DROP_MIN_IN_TILE = 0.08
@@ -669,6 +672,13 @@ def can_edit_world(world: dict[str, Any], player: dict[str, Any]) -> bool:
     return lock.get("public_access") is True or get_world_role(world, player) in {"owner", "admin"}
 
 
+def can_edit_door_settings(world: dict[str, Any], player: dict[str, Any]) -> bool:
+    lock = world.get("world_lock")
+    return isinstance(lock, dict) and (
+        lock.get("public_access") is True or get_world_role(world, player) in {"owner", "admin"}
+    )
+
+
 def can_manage_world_lock(world: dict[str, Any], player: dict[str, Any]) -> bool:
     return get_world_role(world, player) == "owner"
 
@@ -718,6 +728,130 @@ def serialize_world_lock(world: dict[str, Any]) -> dict[str, Any] | None:
         ],
         "publicAccess": lock.get("public_access") is True,
     }
+
+
+def get_door_block_type(block_id: int) -> str:
+    block = BLOCKS_BY_ID.get(int(block_id)) or {}
+    return str(block.get("BLOCK_TYPE", "")).strip().upper()
+
+
+def get_world_door_configs(world: dict[str, Any]) -> dict[int, dict[str, Any]]:
+    configs = world_utils.sanitize_door_configs(
+        world.get("door_configs"), int(world.get("width", 0)), int(world.get("height", 0))
+    )
+    world["door_configs"] = configs
+    return configs
+
+
+def serialize_door_configs(world: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {
+        str(index): serialize_door_config(config)
+        for index, config in get_world_door_configs(world).items()
+    }
+
+
+def serialize_door_config(config: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "doorId": str(config.get("door_id") or ""),
+        "targetWorld": str(config.get("target_world") or ""),
+        "targetDoorId": str(config.get("target_door_id") or ""),
+        "walkable": config.get("walkable") is True,
+    }
+
+
+def prune_world_door_configs(world: dict[str, Any]) -> dict[int, dict[str, Any]]:
+    configs = get_world_door_configs(world)
+    foreground = world.get("foreground", [])
+    width = int(world.get("width", 0))
+    retained: dict[int, dict[str, Any]] = {}
+    for index, config in configs.items():
+        if index >= len(foreground):
+            continue
+        block_type = get_door_block_type(int(foreground[index]))
+        if block_type == "DOOR_ENTERABLE":
+            retained[index] = {
+                **config,
+                "walkable": False,
+            }
+        elif block_type == "DOOR_WALKABLE":
+            retained[index] = {
+                **config,
+                "door_id": "",
+                "target_world": "",
+                "target_door_id": "",
+            }
+    world["door_configs"] = retained
+    return retained
+
+
+def update_door_config_for_tile(world: dict[str, Any], x: int, y: int) -> bool:
+    index = y * int(world["width"]) + x
+    configs = get_world_door_configs(world)
+    block_type = get_door_block_type(int(world["foreground"][index]))
+    if block_type not in {"DOOR_ENTERABLE", "DOOR_WALKABLE"}:
+        return configs.pop(index, None) is not None
+
+    existing = configs.get(index, {})
+    normalized = {
+        "door_id": str(existing.get("door_id") or "") if block_type == "DOOR_ENTERABLE" else "",
+        "target_world": str(existing.get("target_world") or "") if block_type == "DOOR_ENTERABLE" else "",
+        "target_door_id": str(existing.get("target_door_id") or "") if block_type == "DOOR_ENTERABLE" else "",
+        "walkable": existing.get("walkable") is True if block_type == "DOOR_WALKABLE" else False,
+    }
+    if existing == normalized:
+        return False
+    configs[index] = normalized
+    return True
+
+
+def find_world_door_by_id(world: dict[str, Any], door_id: str) -> tuple[int, int, int] | None:
+    requested_id = door_id.strip().casefold()
+    if not requested_id:
+        return None
+
+    width = int(world["width"])
+    foreground = world.get("foreground", [])
+    for index, config in sorted(get_world_door_configs(world).items()):
+        if index >= len(foreground) or get_door_block_type(int(foreground[index])) != "DOOR_ENTERABLE":
+            continue
+        if str(config.get("door_id") or "").casefold() == requested_id:
+            return index, index % width, index // width
+    return None
+
+
+def get_door_arrival_position(world: dict[str, Any], door_id: str) -> tuple[float, float] | None:
+    if not door_id:
+        spawn_x, spawn_y = get_spawn_from_door(world)
+        return spawn_x, spawn_y
+
+    arrival_door = find_world_door_by_id(world, door_id)
+    if arrival_door is None:
+        return None
+    _, arrival_x, arrival_y = arrival_door
+    return float(arrival_x + 0.14), float(arrival_y + 0.08)
+
+
+def is_player_on_door_tile(player: dict[str, Any], door_x: int, door_y: int) -> bool:
+    try:
+        player_x = float(player["x"])
+        player_y = float(player["y"])
+    except (KeyError, TypeError, ValueError):
+        return False
+
+    player_center_x = player_x + PLAYER_COLLIDER_WIDTH / 2
+    player_feet_y = player_y + PLAYER_COLLIDER_HEIGHT
+    return (
+        door_x <= player_center_x < door_x + 1
+        and door_y <= player_y + PLAYER_COLLIDER_HEIGHT / 2 < door_y + 1
+        and abs(player_feet_y - (door_y + 1)) <= 0.2
+    )
+
+
+def world_exists(name: str) -> bool:
+    if name in world_cache:
+        return True
+    with get_db() as conn:
+        return conn.execute("SELECT 1 FROM worlds WHERE name = ?", (name,)).fetchone() is not None
 
 
 def get_world_lock_block_ids() -> set[int]:
@@ -1438,6 +1572,7 @@ def get_world_editor_data(name: str) -> dict[str, Any]:
             "foreground": world["foreground"],
             "background": world["background"],
             "door": sanitize_door(world.get("door"), world["width"], world["height"]),
+            "doorConfigs": serialize_door_configs(world),
         },
         "atlases": atlases,
         "blocks": block_payload.get("blocks", []),
@@ -1477,6 +1612,7 @@ async def save_world_editor_data(payload: SaveWorldEditorBody) -> dict[str, Any]
     updated_world["height"] = payload.height
     updated_world["foreground"] = payload.foreground
     updated_world["background"] = payload.background
+    updated_world["door_configs"] = dict(world.get("door_configs") or {})
     if isinstance(updated_world.get("world_lock"), dict):
         updated_world["world_lock"]["x"] = min(
             max(0, int(updated_world["world_lock"].get("x", 0))),
@@ -1503,6 +1639,7 @@ async def save_world_editor_data(payload: SaveWorldEditorBody) -> dict[str, Any]
     }
 
     enforce_bedrock_under_door(updated_world, previous_door=previous_door)
+    prune_world_door_configs(updated_world)
     synchronize_world_lock_block(updated_world)
     update_world_player_roles(updated_world)
 
@@ -1522,6 +1659,7 @@ async def save_world_editor_data(payload: SaveWorldEditorBody) -> dict[str, Any]
             "foreground": updated_world["foreground"],
             "background": updated_world["background"],
             "door": updated_world["door"],
+            "doorConfigs": serialize_door_configs(updated_world),
             "worldLock": serialize_world_lock(updated_world),
             "players": [
                 {
@@ -2162,9 +2300,18 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     continue
 
                 client["profile_type"], client["profile_id"] = profile_identity
+                world = get_world(str(msg.get("world", "start")))
+                arrival_door_id = msg.get("arrivalDoorId", "")
+                if not isinstance(arrival_door_id, str):
+                    await ws_send(websocket, {"type": "error", "message": "Invalid destination door ID."})
+                    continue
+                arrival_door_id = arrival_door_id.strip()[:32]
+                arrival_position = get_door_arrival_position(world, arrival_door_id)
+                if arrival_position is None:
+                    await ws_send(websocket, {"type": "error", "message": "The destination door could not be found."})
+                    continue
                 await leave_world(client, world_cache)
 
-                world = get_world(str(msg.get("world", "start")))
                 if synchronize_world_lock_block(world):
                     lock = world.get("world_lock")
                     lock_x = int(lock["x"])
@@ -2190,7 +2337,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                 client["sbox_profile_id"] = profile_identity[1] if profile_identity[0] == "sbox" else None
                 client["world_name"] = world["name"]
                 news_payload = get_unseen_news_for_client(client)
-                spawn_x, spawn_y = get_spawn_from_door(world)
+                spawn_x, spawn_y = arrival_position
 
                 reconnect_x = msg.get("reconnectX")
                 reconnect_y = msg.get("reconnectY")
@@ -2285,6 +2432,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                             "foreground": world["foreground"],
                             "background": world["background"],
                             "door": sanitize_door(world.get("door"), world["width"], world["height"]),
+                            "doorConfigs": serialize_door_configs(world),
                             "tiles": world["foreground"],
                             "weather": int(world.get("weather", 1)),
                             "bio": str(world.get("bio", "")),
@@ -2531,6 +2679,89 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                 })
                 for update in profile_updates:
                     await broadcast_to_world(world, update)
+                continue
+
+            if msg_type == "door_config_update":
+                player = world["players"].get(client_id)
+                if not isinstance(player, dict):
+                    continue
+                if not can_edit_door_settings(world, player):
+                    await deny_world_edit(
+                        websocket,
+                        player,
+                        (
+                            "Place a World Lock before assigning door settings."
+                            if not isinstance(world.get("world_lock"), dict)
+                            else "Only the world owner or admins can edit doors unless public access is enabled."
+                        ),
+                    )
+                    continue
+
+                try:
+                    door_x = int(msg.get("x"))
+                    door_y = int(msg.get("y"))
+                except (TypeError, ValueError):
+                    await ws_send(websocket, {"type": "system_message", "message": "Choose a valid door tile."})
+                    continue
+                if not (0 <= door_x < world["width"] and 0 <= door_y < world["height"]):
+                    continue
+
+                refresh_block_definitions_if_changed()
+                door_index = door_y * world["width"] + door_x
+                block_type = get_door_block_type(int(world["foreground"][door_index]))
+                configs = get_world_door_configs(world)
+                if block_type == "DOOR_ENTERABLE":
+                    raw_door_id = msg.get("doorId", "")
+                    raw_target_world = msg.get("targetWorld", "")
+                    raw_target_door_id = msg.get("targetDoorId", "")
+                    if not all(
+                        isinstance(value, str)
+                        for value in (raw_door_id, raw_target_world, raw_target_door_id)
+                    ):
+                        await ws_send(websocket, {"type": "system_message", "message": "Door IDs and destination must be text."})
+                        continue
+                    door_id = raw_door_id.strip()
+                    target_world_input = raw_target_world.strip()
+                    target_door_id = raw_target_door_id.strip()
+                    if len(door_id) > 32 or len(target_door_id) > 32 or len(target_world_input) > 24:
+                        await ws_send(websocket, {"type": "system_message", "message": "Door IDs are limited to 32 characters and world names to 24."})
+                        continue
+                    target_world = normalize_name(target_world_input) if target_world_input else ""
+                    if target_world_input and not target_world:
+                        await ws_send(websocket, {"type": "system_message", "message": "Enter a valid destination world name."})
+                        continue
+                    config = {
+                        "door_id": door_id,
+                        "target_world": target_world,
+                        "target_door_id": target_door_id,
+                        "walkable": False,
+                    }
+                elif block_type == "DOOR_WALKABLE":
+                    if not isinstance(msg.get("walkable"), bool):
+                        await ws_send(websocket, {"type": "system_message", "message": "Choose whether this door should allow passage."})
+                        continue
+                    config = {
+                        "door_id": "",
+                        "target_world": "",
+                        "target_door_id": "",
+                        "walkable": msg["walkable"],
+                    }
+                else:
+                    await ws_send(websocket, {"type": "system_message", "message": "That tile does not have door settings."})
+                    continue
+
+                configs[door_index] = config
+                await schedule_world_save(world["name"])
+                await broadcast_to_world(
+                    world,
+                    {
+                        "type": "door_config_updated",
+                        "x": door_x,
+                        "y": door_y,
+                        "config": serialize_door_config(config),
+                        "playerId": client_id,
+                    },
+                )
                 continue
 
             if msg_type == "respawn":
@@ -2900,6 +3131,71 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                 player = world["players"].get(client_id)
                 if not isinstance(player, dict):
                     continue
+                if action == "break" and get_door_block_type(int(world["foreground"][index])) == "DOOR_ENTERABLE":
+                    if time.time() < float(player.get("_door_travel_pending_until", 0)):
+                        continue
+                    if not is_player_on_door_tile(player, x, y):
+                        player["_door_travel_pending_until"] = (
+                            time.time() + DOOR_INTERACTION_COOLDOWN_SECONDS
+                        )
+                        await ws_send(
+                            websocket,
+                            {"type": "system_message", "message": "Stand in the door's tile to use it."},
+                        )
+                        continue
+                    config = get_world_door_configs(world).get(index, {})
+                    target_world_input = str(config.get("target_world") or "").strip()
+                    target_world = normalize_name(target_world_input) if target_world_input else world["name"]
+                    target_door_id = str(config.get("target_door_id") or "").strip()[:32]
+                    if target_world_input or target_door_id:
+                        if not target_world or not world_exists(target_world):
+                            await ws_send(websocket, {"type": "system_message", "message": "The destination world does not exist."})
+                            continue
+                        destination = world if target_world == world["name"] else get_world(target_world)
+                        if target_door_id and find_world_door_by_id(destination, target_door_id) is None:
+                            await ws_send(websocket, {"type": "system_message", "message": "The destination door ID could not be found."})
+                            continue
+                        if target_world == world["name"]:
+                            arrival_position = get_door_arrival_position(world, target_door_id)
+                            if arrival_position is None:
+                                await ws_send(websocket, {"type": "system_message", "message": "The destination door could not be found."})
+                                continue
+                            player["_door_travel_pending_until"] = (
+                                time.time() + DOOR_INTERACTION_COOLDOWN_SECONDS
+                            )
+                            player["x"], player["y"] = arrival_position
+                            player["facing_x"] = 1
+                            teleport_update = {
+                                "type": "player_moved",
+                                "id": client_id,
+                                "x": player["x"],
+                                "y": player["y"],
+                                "teleport": True,
+                            }
+                            await ws_send(websocket, teleport_update)
+                            await broadcast_to_world(
+                                world,
+                                teleport_update,
+                                except_client_id=client_id,
+                            )
+                            continue
+
+                        player["_door_travel_pending_until"] = time.time() + 3
+                        await ws_send(
+                            websocket,
+                            {
+                                "type": "door_travel",
+                                "world": target_world,
+                                "arrivalDoorId": target_door_id,
+                            },
+                        )
+                        continue
+                    if str(config.get("door_id") or "").strip():
+                        await ws_send(
+                            websocket,
+                            {"type": "system_message", "message": "This door is an entry point but has no destination configured."},
+                        )
+                        continue
                 if not can_edit_world(world, player):
                     await deny_world_edit(websocket, player, "This world is locked. Only the owner or world admins can build here.")
                     continue
@@ -3311,6 +3607,18 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                             },
                         )
 
+                door_config_events = []
+                for changed_x, changed_y in sorted(changed_tiles):
+                    if update_door_config_for_tile(world, changed_x, changed_y):
+                        changed_index = changed_y * world["width"] + changed_x
+                        config = get_world_door_configs(world).get(changed_index)
+                        door_config_events.append({
+                            "type": "door_config_updated",
+                            "x": changed_x,
+                            "y": changed_y,
+                            "config": serialize_door_config(config) if config is not None else None,
+                        })
+
                 await schedule_world_save(world["name"])
 
                 for changed_x, changed_y in sorted(changed_tiles):
@@ -3326,6 +3634,8 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                             "background": world["background"][changed_index],
                         },
                     )
+                for event in door_config_events:
+                    await broadcast_to_world(world, event)
                 if world_lock_changed:
                     await broadcast_to_world(
                         world,

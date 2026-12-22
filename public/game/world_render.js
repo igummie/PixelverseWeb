@@ -241,6 +241,76 @@ export function createWorldRenderController({ state, settings, callbacks }) {
     return chunk;
   }
 
+  function getOccupiedWalkableDoorTiles() {
+    const occupiedTiles = new Set();
+    const collider = state.collider;
+    if (!state.world || !collider || !state.players) {
+      return occupiedTiles;
+    }
+
+    for (const player of state.players.values()) {
+      const playerX = Number.isFinite(player.renderX) ? player.renderX : player.x;
+      const playerY = Number.isFinite(player.renderY) ? player.renderY : player.y;
+      if (!Number.isFinite(playerX) || !Number.isFinite(playerY)) {
+        continue;
+      }
+
+      const tileX = Math.floor(playerX + collider.width / 2);
+      const tileY = Math.floor(playerY + collider.height / 2);
+      if (tileX >= 0 && tileY >= 0 && tileX < state.world.width && tileY < state.world.height) {
+        occupiedTiles.add(tileY * state.world.width + tileX);
+      }
+    }
+
+    return occupiedTiles;
+  }
+
+  function drawOccupiedWalkableDoors(targetContext, cameraX, cameraY, viewLeft, viewTop, viewRight, viewBottom, zoom) {
+    const occupiedTiles = getOccupiedWalkableDoorTiles();
+    if (occupiedTiles.size === 0) {
+      return;
+    }
+
+    const startTileX = Math.floor(viewLeft / TILE_SIZE);
+    const startTileY = Math.floor(viewTop / TILE_SIZE);
+    const endTileX = Math.min(state.world.width - 1, Math.floor((viewRight - 1) / TILE_SIZE));
+    const endTileY = Math.min(state.world.height - 1, Math.floor((viewBottom - 1) / TILE_SIZE));
+    for (let tileY = startTileY; tileY <= endTileY; tileY += 1) {
+      for (let tileX = startTileX; tileX <= endTileX; tileX += 1) {
+        const index = tileY * state.world.width + tileX;
+        if (!occupiedTiles.has(index)) {
+          continue;
+        }
+
+        const tileId = Number(state.world.foreground?.[index] || 0);
+        const block = state.blockDefs.get(tileId);
+        const tex = block?.OCCUPIED_ATLAS_TEXTURE;
+        if (String(block?.BLOCK_TYPE || "").toUpperCase() !== "DOOR_WALKABLE" ||
+            !tex || !Number.isFinite(tex.x) || !Number.isFinite(tex.y) ||
+            !Number.isFinite(tex.w) || !Number.isFinite(tex.h)) {
+          continue;
+        }
+
+        const atlas = state.atlases.get(block.ATLAS_ID);
+        if (!atlas?.image) {
+          continue;
+        }
+
+        targetContext.drawImage(
+          atlas.image,
+          tex.x,
+          tex.y,
+          tex.w,
+          tex.h,
+          (tileX * TILE_SIZE - cameraX) * zoom,
+          (tileY * TILE_SIZE - cameraY) * zoom,
+          TILE_SIZE * zoom,
+          TILE_SIZE * zoom,
+        );
+      }
+    }
+  }
+
   function drawWorldViewport(targetContext, cameraX, cameraY, viewportWidth, viewportHeight, zoom) {
     if (!state.world || !(zoom > 0) || !(viewportWidth > 0) || !(viewportHeight > 0)) {
       return;
@@ -276,6 +346,17 @@ export function createWorldRenderController({ state, settings, callbacks }) {
         );
       }
     }
+
+    drawOccupiedWalkableDoors(
+      targetContext,
+      cameraX,
+      cameraY,
+      viewLeft,
+      viewTop,
+      viewRight,
+      viewBottom,
+      zoom,
+    );
   }
 
   function updateWorldRenderTile(tileX, tileY) {

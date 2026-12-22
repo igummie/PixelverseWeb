@@ -475,6 +475,31 @@
      fill="#facc15"
      id="rect38" />
   <rect
+     x="32"
+     y="32"
+     width="16"
+     height="16"
+     fill="#6b3f1d"
+     id="walkable-door-open-frame" />
+  <rect
+     x="34"
+     y="34"
+     width="10"
+     height="12"
+     fill="#0f172a"
+     id="walkable-door-openway" />
+  <path
+     d="M 42,34 46,36 V 44 L 42,46 Z"
+     fill="#8b5a2b"
+     id="walkable-door-open-leaf" />
+  <rect
+     x="44"
+     y="39"
+     width="1"
+     height="2"
+     fill="#facc15"
+     id="walkable-door-open-handle" />
+  <rect
      x="80"
      y="0"
      width="16"

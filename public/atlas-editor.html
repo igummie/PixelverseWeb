@@ -147,6 +147,8 @@
                 <option value="PLATFORM">PLATFORM</option>
                 <option value="DECO">DECO</option>
                 <option value="WORLD_LOCK">WORLD_LOCK</option>
+                <option value="DOOR_ENTERABLE">DOOR_ENTERABLE</option>
+                <option value="DOOR_WALKABLE">DOOR_WALKABLE</option>
               </select>
           </div>
           <div class="fieldStack">
@@ -371,7 +373,15 @@
       const MIN_ZOOM = 0.25;
       const MAX_ZOOM = 8;
       const ZOOM_STEP = 0.25;
-      const BLOCK_TYPE_OPTIONS = ["SOLID", "BACKGROUND", "PLATFORM", "DECO", "WORLD_LOCK"];
+      const BLOCK_TYPE_OPTIONS = [
+        "SOLID",
+        "BACKGROUND",
+        "PLATFORM",
+        "DECO",
+        "WORLD_LOCK",
+        "DOOR_ENTERABLE",
+        "DOOR_WALKABLE",
+      ];
 
       // zoom state for the create‑modal atlas preview will be part of the initial
       // state object below (initialize to 1).
@@ -1976,7 +1986,7 @@
             return "Display/internal block name.";
           }
           if (key === "BLOCK_TYPE") {
-            return "Choose a block type: SOLID, BACKGROUND, PLATFORM, DECO, or WORLD_LOCK.";
+            return "Choose a block type such as SOLID, BACKGROUND, PLATFORM, WORLD_LOCK, DOOR_ENTERABLE, or DOOR_WALKABLE.";
           }
           if (key === "TEXTURE47_ID") {
             return "Texture47 config id (e.g. dirt, sand).";

@@ -1235,5 +1235,82 @@
       .worldLockSettingsOverlay.hidden {
         display: none;
       }
+
+      .doorWrenchOverlay {
+        position: fixed;
+        inset: 0;
+        z-index: 140;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        background: rgba(5, 12, 16, 0.72);
+      }
+
+      .doorWrenchOverlay.hidden {
+        display: none;
+      }
+
+      .doorWrenchCard {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        width: min(420px, 100%);
+        padding: 22px;
+        border: 1px solid rgba(134, 239, 172, 0.65);
+        border-radius: 10px;
+        background: #0f172a;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+      }
+
+      .doorWrenchField {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 12px;
+      }
+
+      .doorWrenchField input {
+        min-width: 0;
+        padding: 9px 10px;
+        border: 1px solid rgba(148, 163, 184, 0.5);
+        border-radius: 6px;
+        background: #111827;
+        color: #f8fafc;
+      }
+
+      .doorWrenchHint {
+        margin: 0;
+        color: #cbd5e1;
+        font-size: 13px;
+      }
+
+      .doorWrenchToggle {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .doorWrenchActions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+      }
+
+      .doorWrenchActions button,
+      .doorWrenchCard .worldLockSettingsHeader button {
+        border: 1px solid #86efac;
+        border-radius: 6px;
+        padding: 8px 12px;
+        background: #166534;
+        color: #f0fdf4;
+        cursor: pointer;
+      }
+
+      .doorWrenchActions button:disabled,
+      .doorWrenchField input:disabled,
+      .doorWrenchToggle input:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+      }
     
 

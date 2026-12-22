@@ -1457,6 +1457,42 @@ def sanitize_door(door: Any, width: int, height: int) -> Dict[str, int]:
     return {"x": x, "y": y}
 
 
+def sanitize_door_configs(configs: Any, width: int, height: int) -> Dict[int, Dict[str, Any]]:
+    if not isinstance(configs, dict):
+        return {}
+
+    expected = width * height
+    sanitized: Dict[int, Dict[str, Any]] = {}
+    for raw_index, raw_config in configs.items():
+        if not isinstance(raw_config, dict):
+            continue
+        try:
+            index = int(raw_index)
+        except (TypeError, ValueError):
+            continue
+        if index < 0 or index >= expected:
+            continue
+
+        door_id = raw_config.get("door_id", raw_config.get("doorId", ""))
+        target_world = raw_config.get("target_world", raw_config.get("targetWorld", ""))
+        target_door_id = raw_config.get("target_door_id", raw_config.get("targetDoorId", ""))
+        if not all(isinstance(value, str) for value in (door_id, target_world, target_door_id)):
+            continue
+        if not any(
+            key in raw_config
+            for key in ("door_id", "doorId", "target_world", "targetWorld", "target_door_id", "targetDoorId", "walkable")
+        ):
+            continue
+
+        sanitized[index] = {
+            "door_id": door_id.strip()[:32],
+            "target_world": target_world.strip()[:24],
+            "target_door_id": target_door_id.strip()[:32],
+            "walkable": raw_config.get("walkable") is True,
+        }
+    return sanitized
+
+
 def get_spawn_from_door(world: Dict[str, Any]) -> Tuple[float, float]:
     door = sanitize_door(world.get("door"), world["width"], world["height"])
     spawn_x = float(door["x"] + 0.14)
@@ -1547,6 +1583,7 @@ def create_world(name: str) -> Dict[str, Any]:
         "foreground": generated["foreground"],
         "background": generated["background"],
         "door": door,
+        "door_configs": {},
         # each world has a persistent weather ID; default to 1
         "weather": 1,
         "bio": "",
@@ -1597,6 +1634,9 @@ def save_world(world: Dict[str, Any]) -> None:
                 "foreground": world["foreground"],
                 "background": world["background"],
                 "door": door,
+                "door_configs": sanitize_door_configs(
+                    world.get("door_configs"), int(world["width"]), int(world["height"])
+                ),
                 "gem_drops": serialize_gem_drops(world),
                 "seed_drops": serialize_seed_drops(world),
                 "planted_trees": serialize_planted_trees(world),
@@ -1650,6 +1690,7 @@ def load_world(name: str) -> Dict[str, Any]:
     background: List[int] = []
     parsed_door: Dict[str, int] | None = None
     db_door: Dict[str, int] | None = None
+    parsed_door_configs: Any = {}
     parsed_world_lock: Dict[str, Any] | None = None
 
     try:
@@ -1680,6 +1721,7 @@ def load_world(name: str) -> Dict[str, Any]:
         parsed_planted_trees = parsed_tiles.get("planted_trees", []) if isinstance(parsed_tiles, dict) else []
         if isinstance(parsed_tiles, dict):
             parsed_door = sanitize_door(parsed_tiles.get("door"), width, height)
+            parsed_door_configs = parsed_tiles.get("door_configs", {})
             raw_world_lock = parsed_tiles.get("world_lock")
             if isinstance(raw_world_lock, dict):
                 try:
@@ -1754,6 +1796,7 @@ def load_world(name: str) -> Dict[str, Any]:
         "foreground": foreground,
         "background": background,
         "door": resolved_door,
+        "door_configs": sanitize_door_configs(parsed_door_configs, width, height),
         "previous_door": parsed_door,
         "weather": weather_val,
         "bio": bio,

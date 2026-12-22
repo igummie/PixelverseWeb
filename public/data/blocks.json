@@ -1023,6 +1023,56 @@
       "BREAKABLE": true,
       "DROP_SELF": true,
       "DROP_SELF_CHANCE": 1
+    },
+    {
+      "ITEM_ID": 68,
+      "ITEM_TYPE": "block",
+      "ID": 68,
+      "NAME": "DOOR_ENTERABLE",
+      "BLOCK_TYPE": "DOOR_ENTERABLE",
+      "ATLAS_ID": 0,
+      "ATLAS_TEXTURE": {
+        "x": 16,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "TOUGHNESS": 1,
+      "GEM_CHANCE": 0,
+      "GEM_AMOUNT": 0,
+      "GEM_AMOUNT_VAR": 0,
+      "PLACEABLE": true,
+      "BREAKABLE": true,
+      "DROP_SELF": true,
+      "DROP_SELF_CHANCE": 1
+    },
+    {
+      "ITEM_ID": 69,
+      "ITEM_TYPE": "block",
+      "ID": 69,
+      "NAME": "DOOR_WALKABLE",
+      "BLOCK_TYPE": "DOOR_WALKABLE",
+      "ATLAS_ID": 0,
+      "ATLAS_TEXTURE": {
+        "x": 16,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "OCCUPIED_ATLAS_TEXTURE": {
+        "x": 32,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "TOUGHNESS": 1,
+      "GEM_CHANCE": 0,
+      "GEM_AMOUNT": 0,
+      "GEM_AMOUNT_VAR": 0,
+      "PLACEABLE": true,
+      "BREAKABLE": true,
+      "DROP_SELF": true,
+      "DROP_SELF_CHANCE": 1
     }
   ]
 }
