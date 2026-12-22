@@ -284,6 +284,7 @@ def compact_block_for_storage(block: dict[str, Any]) -> dict[str, Any]:
         "TEXTURE47_ID",
         "ATLAS_TEXTURE",
         "ATLAS_TEXTURE_VARIANTS",
+        "OCCUPIED_ATLAS_TEXTURE",
         "ANIM_FRAMES",
         "ANIM_FIRST_SECONDS",
         "TOUGHNESS",
@@ -304,6 +305,7 @@ def compact_block_for_storage(block: dict[str, Any]) -> dict[str, Any]:
         atlas_id_value = normalized_atlas_id
 
     texture47_id = normalize_texture47_id(block.get("TEXTURE47_ID"))
+    block_type = str(block.get("BLOCK_TYPE", "")).strip().upper()
 
     has_atlas_texture_rect = normalize_atlas_texture_rect(block.get("ATLAS_TEXTURE")) is not None
 
@@ -336,6 +338,12 @@ def compact_block_for_storage(block: dict[str, Any]) -> dict[str, Any]:
                 # treat as absent
                 continue
             next_value = variants
+
+        if key == "OCCUPIED_ATLAS_TEXTURE":
+            occupied_texture = normalize_atlas_texture_rect(value)
+            if block_type != "DOOR_WALKABLE" or occupied_texture is None:
+                continue
+            next_value = occupied_texture
 
         # Texture47 blocks derive tile data from mask config, so explicit atlas
         # rect (or any regular atlas variants) is redundant and therefore

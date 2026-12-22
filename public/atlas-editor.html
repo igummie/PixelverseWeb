@@ -72,6 +72,7 @@
             Assign tile to variant
           </label>
           <button id="assignBtn" type="button">Assign Tile To Block</button>
+          <button id="assignOccupiedTextureBtn" type="button" hidden>Assign Occupied Texture</button>
         </div>
         <div class="row">
           <button id="generateSeedBtn" type="button">Generate Seed for Block</button>
@@ -299,6 +300,7 @@
       const variantModeToggle = document.getElementById("variantModeToggle");
       const variantList = document.getElementById("variantList");
       const assignBtn = document.getElementById("assignBtn");
+      const assignOccupiedTextureBtn = document.getElementById("assignOccupiedTextureBtn");
       const blockFieldEditor = document.getElementById("blockFieldEditor");
       const editTexture47Btn = document.getElementById("editTexture47Btn");
       const applyFieldEditorBtn = document.getElementById("applyFieldEditorBtn");
@@ -1450,6 +1452,31 @@
         renderBlockList();
       }
 
+      function assignSelectedTileAsOccupiedTexture() {
+        const blockId = Number(blockSelect.value);
+        const block = getEffectiveBlock(blockId);
+        if (!Number.isInteger(blockId) || !state.blockById.has(blockId) || !block) {
+          setStatus("Select a valid block", true);
+          return;
+        }
+        if (String(block.BLOCK_TYPE || "").trim().toUpperCase() !== "DOOR_WALKABLE") {
+          setStatus("Occupied textures can only be assigned to DOOR_WALKABLE blocks", true);
+          return;
+        }
+        if (getCurrentAtlasId() == null || !state.image) {
+          setStatus("Select and load a valid atlas", true);
+          return;
+        }
+
+        const pendingData = state.pendingBlockDataById.get(blockId) || block;
+        pendingData.OCCUPIED_ATLAS_TEXTURE = deepClone(getSelectedTextureRect());
+        state.pendingBlockDataById.set(blockId, pendingData);
+        syncJsonOutput();
+        refreshBlockDataEditor();
+        renderBlockList();
+        setStatus(`Queued occupied texture for block ${blockId} @ tile ${state.selectedTileIndex}`);
+      }
+
       function renderVariantList(blockId) {
         variantList.innerHTML = "";
         const num = Number(blockId);
@@ -1572,6 +1599,7 @@
         const tileY = Math.floor(state.selectedTileIndex / state.columns);
         const rect = getSelectedTextureRect();
         selectionInfo.textContent = `Tile: ${state.selectedTileIndex} | XY: ${tileX},${tileY} | Rect: ${rect.x},${rect.y},${rect.w},${rect.h}`;
+        updateOccupiedTextureButton();
       }
 
       function deepClone(value) {
@@ -1614,7 +1642,12 @@
         const compacted = {};
         const usesTexture47 = isTexture47Assigned(block);
         const dropSelfEnabled = Boolean(block.DROP_SELF);
+        const isWalkableDoor = String(block.BLOCK_TYPE || "").trim().toUpperCase() === "DOOR_WALKABLE";
         for (const [key, value] of Object.entries(block)) {
+          if (key === "OCCUPIED_ATLAS_TEXTURE" && !isWalkableDoor) {
+            continue;
+          }
+
           if (key === "ATLAS_TEXTURE" && usesTexture47) {
             continue;
           }
@@ -1640,6 +1673,15 @@
         }
 
         return compacted;
+      }
+
+      function updateOccupiedTextureButton(block = getEffectiveBlock(state.selectedBlockId)) {
+        if (!assignOccupiedTextureBtn) {
+          return;
+        }
+        const isWalkableDoor = String(block?.BLOCK_TYPE || "").trim().toUpperCase() === "DOOR_WALKABLE";
+        assignOccupiedTextureBtn.hidden = !isWalkableDoor;
+        assignOccupiedTextureBtn.disabled = !isWalkableDoor || getCurrentAtlasId() == null || !state.image;
       }
 
       function updateTexture47Button(block) {
@@ -1736,6 +1778,7 @@
           blockDataEditor.value = "";
           blockFieldEditor.innerHTML = "";
           updateTexture47Button(null);
+          updateOccupiedTextureButton(null);
           renderVariantList(null);
           return;
         }
@@ -1743,6 +1786,7 @@
         blockDataEditor.value = JSON.stringify(block, null, 2);
         renderBlockFieldEditor(block);
         updateTexture47Button(block);
+        updateOccupiedTextureButton(block);
         renderVariantList(state.selectedBlockId);
       }
 
@@ -2271,6 +2315,12 @@
           "DROP_SELF_COUNT_VAR",
           "DROP_SELF_SEED_ID",
         ].includes(key));
+        if (String(block.BLOCK_TYPE || "").trim().toUpperCase() !== "DOOR_WALKABLE") {
+          const occupiedTextureIndex = keys.indexOf("OCCUPIED_ATLAS_TEXTURE");
+          if (occupiedTextureIndex >= 0) {
+            keys.splice(occupiedTextureIndex, 1);
+          }
+        }
         for (const optionalKey of ["BLOCK_TYPE", "SEED_IDS", "ANIM_FRAMES", "ATLAS_TEXTURE_VARIANTS", "DROP_SELF", "DROP_SELF_CHANCE"]) {
           if (!keys.includes(optionalKey)) {
             keys.push(optionalKey);
@@ -2381,9 +2431,12 @@
             // Live sync: update block data editor JSON on input change
             const syncJson = () => {
                 try {
-                    const blockId = Number(state.selectedBlockId);
                     const parsed = buildBlockFromFieldEditor();
                     blockDataEditor.value = JSON.stringify(parsed, null, 2);
+                    updateOccupiedTextureButton(parsed);
+                    if (key === "BLOCK_TYPE") {
+                      renderBlockFieldEditor(parsed);
+                    }
                 } catch {}
             };
             if (input.tagName === "INPUT" || input.tagName === "SELECT" || input.tagName === "TEXTAREA") {
@@ -2595,6 +2648,9 @@
         delete next.SEED_DROP_ID;
         delete next.SEED_DROP_CHANCE;
         delete next.SEED_DROPS;
+        if (String(next.BLOCK_TYPE || "").trim().toUpperCase() !== "DOOR_WALKABLE") {
+          delete next.OCCUPIED_ATLAS_TEXTURE;
+        }
 
         const dropSelfEnabled = Boolean(next.DROP_SELF);
         if (!dropSelfEnabled) {
@@ -2619,6 +2675,9 @@
       }
 
       function applyParsedBlockChanges(blockId, parsed) {
+        if (String(parsed.BLOCK_TYPE || "").trim().toUpperCase() !== "DOOR_WALKABLE") {
+          delete parsed.OCCUPIED_ATLAS_TEXTURE;
+        }
         state.pendingBlockDataById.set(blockId, parsed);
 
         const parsedAtlasId = parsed.ATLAS_ID;
@@ -3434,6 +3493,7 @@
 
       atlasSelect.addEventListener("change", () => {
         state.selectedAtlasKey = atlasSelect.value;
+        updateOccupiedTextureButton();
       });
 
       columnsInput.addEventListener("change", () => {
@@ -3646,6 +3706,9 @@
 
       assignBtn.addEventListener("click", () => {
         assignSelectedTileToBlock();
+      });
+      assignOccupiedTextureBtn.addEventListener("click", () => {
+        assignSelectedTileAsOccupiedTexture();
       });
 
       variantModeToggle.addEventListener("change", () => {

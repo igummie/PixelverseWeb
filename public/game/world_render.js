@@ -241,7 +241,7 @@ export function createWorldRenderController({ state, settings, callbacks }) {
     return chunk;
   }
 
-  function getOccupiedWalkableDoorTiles() {
+  function getOccupiedDoorTiles() {
     const occupiedTiles = new Set();
     const collider = state.collider;
     if (!state.world || !collider || !state.players) {
@@ -265,8 +265,8 @@ export function createWorldRenderController({ state, settings, callbacks }) {
     return occupiedTiles;
   }
 
-  function drawOccupiedWalkableDoors(targetContext, cameraX, cameraY, viewLeft, viewTop, viewRight, viewBottom, zoom) {
-    const occupiedTiles = getOccupiedWalkableDoorTiles();
+  function drawOccupiedDoors(targetContext, cameraX, cameraY, viewLeft, viewTop, viewRight, viewBottom, zoom) {
+    const occupiedTiles = getOccupiedDoorTiles();
     if (occupiedTiles.size === 0) {
       return;
     }
@@ -347,7 +347,7 @@ export function createWorldRenderController({ state, settings, callbacks }) {
       }
     }
 
-    drawOccupiedWalkableDoors(
+    drawOccupiedDoors(
       targetContext,
       cameraX,
       cameraY,

@@ -2,12 +2,38 @@ import unittest
 from unittest.mock import patch
 
 from modules import player_data, world_utils
+from modules.editor_tools import compact_block_for_storage
 
 with patch.object(player_data, "initialize_db"):
     import app as pixelverse_app
 
 
 class DoorSystemTests(unittest.TestCase):
+    def test_occupied_texture_is_saved_only_for_walkable_doors(self) -> None:
+        texture = {"x": "32", "y": 16, "w": 16, "h": 16}
+        enterable = compact_block_for_storage({
+            "ID": 68,
+            "BLOCK_TYPE": "door_enterable",
+            "OCCUPIED_ATLAS_TEXTURE": texture,
+        })
+        walkable = compact_block_for_storage({
+            "ID": 69,
+            "BLOCK_TYPE": "DOOR_WALKABLE",
+            "OCCUPIED_ATLAS_TEXTURE": texture,
+        })
+        invalid_texture = compact_block_for_storage({
+            "ID": 70,
+            "BLOCK_TYPE": "DOOR_WALKABLE",
+            "OCCUPIED_ATLAS_TEXTURE": {"x": -1, "y": 16, "w": 16, "h": 16},
+        })
+
+        self.assertNotIn("OCCUPIED_ATLAS_TEXTURE", enterable)
+        self.assertEqual(
+            walkable["OCCUPIED_ATLAS_TEXTURE"],
+            {"x": 32, "y": 16, "w": 16, "h": 16},
+        )
+        self.assertNotIn("OCCUPIED_ATLAS_TEXTURE", invalid_texture)
+
     def test_catalog_defines_both_door_blocks_with_the_world_door_texture(self) -> None:
         world_door = pixelverse_app.BLOCKS_BY_ID[17]
         enterable = pixelverse_app.BLOCKS_BY_ID[68]
@@ -17,6 +43,8 @@ class DoorSystemTests(unittest.TestCase):
         self.assertEqual(walkable["BLOCK_TYPE"], "DOOR_WALKABLE")
         self.assertEqual(enterable["ATLAS_TEXTURE"], world_door["ATLAS_TEXTURE"])
         self.assertEqual(walkable["ATLAS_TEXTURE"], world_door["ATLAS_TEXTURE"])
+        self.assertNotIn("OCCUPIED_ATLAS_TEXTURE", enterable)
+        self.assertIn("OCCUPIED_ATLAS_TEXTURE", walkable)
 
     def test_sanitizes_door_configs_and_discards_invalid_tile_indexes(self) -> None:
         configs = world_utils.sanitize_door_configs(

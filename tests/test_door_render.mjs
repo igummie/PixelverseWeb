@@ -73,6 +73,27 @@ test("occupied walkable doors use their configured alternate atlas texture", () 
       true,
     );
 
+    state.world.foreground[0] = 68;
+    state.blockDefs.set(68, {
+      BLOCK_TYPE: "DOOR_ENTERABLE",
+      ATLAS_ID: 0,
+      ATLAS_TEXTURE: { x: 16, y: 32, w: 16, h: 16 },
+      OCCUPIED_ATLAS_TEXTURE: { x: 32, y: 32, w: 16, h: 16 },
+    });
+    const enterableDoorDraws = [];
+    renderer.drawWorldViewport(
+      { drawImage: (...args) => enterableDoorDraws.push(args) },
+      0,
+      0,
+      16,
+      16,
+      1,
+    );
+    assert.equal(
+      enterableDoorDraws.some(([image, x, y]) => image === atlasImage && x === 32 && y === 32),
+      false,
+    );
+
     state.players.clear();
     const clearedDraws = [];
     renderer.drawWorldViewport(
