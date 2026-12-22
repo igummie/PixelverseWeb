@@ -331,6 +331,8 @@ const inventory = createInventoryController({
   blockTypeInfo,
 });
 
+let pendingSessionClaim = null;
+
 const networkClient = createNetworkClientController({
   state,
   settings: {
@@ -343,11 +345,27 @@ const networkClient = createNetworkClientController({
       clearReconnectTimer();
       startPingTimer();
     },
-    onClose: () => {
+    onClose: (event) => {
       state.connected = false;
       gameStatus.textContent = "Disconnected";
       stopPingTimer();
       state.debugPingMs = null;
+      if (pendingSessionClaim) {
+        pendingSessionClaim.reject(new Error("Connection closed while claiming the login session."));
+      }
+      if (event?.code === 4005) {
+        resetReconnectState();
+        state.reloadOnReconnect = false;
+        clearActiveWorldRuntimeState();
+        state.token = null;
+        state.user = null;
+        try {
+          sessionStorage.removeItem("lastWorld");
+        } catch {}
+        mainError.textContent = "You were signed out because this account logged in on another client.";
+        showScreen("main");
+        return;
+      }
       if (state.reloadOnReconnect) {
         forceHardReloadForBundleUpdate();
         return;
@@ -356,11 +374,59 @@ const networkClient = createNetworkClientController({
         beginReconnectFlow();
       }
     },
-    onMessage: handleSocketMessage,
+    onMessage: (msg) => {
+      if (msg.type === "session_claimed" && pendingSessionClaim) {
+        pendingSessionClaim.resolve();
+        return;
+      }
+      if (msg.type === "error" && pendingSessionClaim) {
+        pendingSessionClaim.reject(new Error(String(msg.message || "Could not claim the login session.")));
+        return;
+      }
+      handleSocketMessage(msg);
+    },
     getNetworkSimulationDelayMs,
     shouldDropSimulatedPacket,
   },
 });
+
+async function claimSessionForWorldMenu() {
+  await networkClient.connectSocket();
+  if (!state.token) {
+    throw new Error("Authentication required");
+  }
+  if (pendingSessionClaim) {
+    throw new Error("A login session claim is already pending.");
+  }
+
+  const claimResponse = new Promise((resolve, reject) => {
+    const timeoutId = setTimeout(() => {
+      if (pendingSessionClaim?.timeoutId !== timeoutId) {
+        return;
+      }
+      pendingSessionClaim = null;
+      reject(new Error("Timed out claiming the login session."));
+    }, 5000);
+    pendingSessionClaim = {
+      timeoutId,
+      resolve: () => {
+        clearTimeout(timeoutId);
+        pendingSessionClaim = null;
+        resolve();
+      },
+      reject: (error) => {
+        clearTimeout(timeoutId);
+        pendingSessionClaim = null;
+        reject(error);
+      },
+    };
+  });
+
+  if (!networkClient.sendWs({ type: "claim_session", token: state.token })) {
+    pendingSessionClaim?.reject(new Error("Socket not connected."));
+  }
+  await claimResponse;
+}
 
 const authWorldFlow = createAuthWorldFlowController({
   state,
@@ -388,6 +454,7 @@ const authWorldFlow = createAuthWorldFlowController({
     getGuestDeviceId,
     isGuestUser,
     connectSocket: networkClient.connectSocket,
+    claimSession: claimSessionForWorldMenu,
     sendWs: networkClient.sendWs,
     resetReconnectState,
     clearActiveWorldRuntimeState,

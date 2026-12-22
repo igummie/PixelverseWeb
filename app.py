@@ -2107,7 +2107,75 @@ def get_public_cache_headers(safe_path: str) -> dict[str, str]:
 
 
 clients: dict[str, dict[str, Any]] = {}
+SESSION_REPLACED_CLOSE_CODE = 4005
+SESSION_TAKEOVER_MESSAGE = "you where logged in already somewhere else. Logging you in"
+active_profile_sessions: dict[tuple[str, int], str] = {}
 server_update_task: asyncio.Task[None] | None = None
+
+
+def get_client_profile_identity(client: dict[str, Any]) -> tuple[str, int] | None:
+    profile_type = client.get("profile_type")
+    profile_id = client.get("profile_id")
+    if (
+        profile_type not in {"user", "guest", "sbox"}
+        or not isinstance(profile_id, int)
+        or isinstance(profile_id, bool)
+        or profile_id <= 0
+    ):
+        return None
+    return profile_type, profile_id
+
+
+async def claim_profile_session(profile_identity: tuple[str, int], client_id: str) -> bool:
+    for previous_identity, active_client_id in list(active_profile_sessions.items()):
+        if active_client_id == client_id and previous_identity != profile_identity:
+            del active_profile_sessions[previous_identity]
+
+    active_profile_sessions[profile_identity] = client_id
+    replaced_existing_client = False
+    for existing_client in list(clients.values()):
+        if active_profile_sessions.get(profile_identity) != client_id:
+            return False
+        if (
+            existing_client.get("id") == client_id
+            or get_client_profile_identity(existing_client) != profile_identity
+        ):
+            continue
+
+        await leave_world(existing_client, world_cache)
+        if active_profile_sessions.get(profile_identity) != client_id:
+            return False
+        await existing_client["ws"].close(
+            code=SESSION_REPLACED_CLOSE_CODE,
+            reason="Logged in on another client",
+        )
+        replaced_existing_client = True
+    return replaced_existing_client
+
+
+def release_profile_session(profile_identity: tuple[str, int], client_id: str) -> None:
+    if active_profile_sessions.get(profile_identity) == client_id:
+        del active_profile_sessions[profile_identity]
+
+
+async def authenticate_websocket_profile(
+    websocket: WebSocket,
+    token: str,
+) -> tuple[dict[str, Any], tuple[str, int], dict[str, Any]] | None:
+    auth_user = parse_token(token)
+    if not auth_user:
+        await ws_send(websocket, {"type": "error", "message": "Authentication required"})
+        return None
+
+    profile_identity = get_token_profile(auth_user)
+    profile_access = get_profile_access(*profile_identity) if profile_identity else None
+    if not profile_access:
+        await ws_send(websocket, {"type": "error", "message": "Invalid profile"})
+        return None
+    if profile_access["is_banned"]:
+        await ws_send(websocket, {"type": "error", "message": "This account is banned"})
+        return None
+    return auth_user, profile_identity, profile_access
 
 
 def get_unseen_news_for_client(client: dict[str, Any]) -> dict[str, Any] | None:
@@ -2272,6 +2340,13 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
             except Exception:
                 continue
 
+            current_profile_identity = get_client_profile_identity(client)
+            if (
+                current_profile_identity is not None
+                and active_profile_sessions.get(current_profile_identity) != client_id
+            ):
+                break
+
             msg_type = msg.get("type")
 
             if msg_type == "ping":
@@ -2284,22 +2359,45 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                 )
                 continue
 
-            if msg_type == "join_world":
-                auth_user = parse_token(str(msg.get("token", "")))
-                if not auth_user:
-                    await ws_send(websocket, {"type": "error", "message": "Authentication required"})
+            if msg_type == "claim_session":
+                authenticated_profile = await authenticate_websocket_profile(
+                    websocket,
+                    str(msg.get("token", "")),
+                )
+                if authenticated_profile is None:
                     continue
 
-                profile_identity = get_token_profile(auth_user)
-                profile_access = get_profile_access(*profile_identity) if profile_identity else None
-                if not profile_access:
-                    await ws_send(websocket, {"type": "error", "message": "Invalid profile"})
-                    continue
-                if profile_access["is_banned"]:
-                    await ws_send(websocket, {"type": "error", "message": "This account is banned"})
-                    continue
-
+                auth_user, profile_identity, _ = authenticated_profile
+                await leave_world(client, world_cache)
                 client["profile_type"], client["profile_id"] = profile_identity
+                client["username"] = str(auth_user.get("username", "player"))
+                client["user_id"] = profile_identity[1] if profile_identity[0] == "user" else None
+                client["guest_profile_id"] = profile_identity[1] if profile_identity[0] == "guest" else None
+                client["sbox_profile_id"] = profile_identity[1] if profile_identity[0] == "sbox" else None
+
+                replaced_existing_client = await claim_profile_session(profile_identity, client_id)
+                if active_profile_sessions.get(profile_identity) != client_id:
+                    break
+                if replaced_existing_client:
+                    await ws_send(
+                        websocket,
+                        {
+                            "type": "system_message",
+                            "message": SESSION_TAKEOVER_MESSAGE,
+                        },
+                    )
+                await ws_send(websocket, {"type": "session_claimed"})
+                continue
+
+            if msg_type == "join_world":
+                authenticated_profile = await authenticate_websocket_profile(
+                    websocket,
+                    str(msg.get("token", "")),
+                )
+                if authenticated_profile is None:
+                    continue
+                auth_user, profile_identity, profile_access = authenticated_profile
+
                 world = get_world(str(msg.get("world", "start")))
                 arrival_door_id = msg.get("arrivalDoorId", "")
                 if not isinstance(arrival_door_id, str):
@@ -2310,7 +2408,13 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                 if arrival_position is None:
                     await ws_send(websocket, {"type": "error", "message": "The destination door could not be found."})
                     continue
+                client["profile_type"], client["profile_id"] = profile_identity
+                replaced_existing_client = await claim_profile_session(profile_identity, client_id)
+                if active_profile_sessions.get(profile_identity) != client_id:
+                    break
                 await leave_world(client, world_cache)
+                if active_profile_sessions.get(profile_identity) != client_id:
+                    break
 
                 if synchronize_world_lock_block(world):
                     lock = world.get("world_lock")
@@ -2377,6 +2481,9 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     persisted_slots = await asyncio.to_thread(
                         get_sbox_profile_inventory_slots, int(client["sbox_profile_id"])
                     )
+
+                if active_profile_sessions.get(profile_identity) != client_id:
+                    break
 
                 # add player to world state
                 world["players"][client_id] = {
@@ -2464,6 +2571,14 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                         "news": news_payload,
                     },
                 )
+                if replaced_existing_client:
+                    await ws_send(
+                        websocket,
+                        {
+                            "type": "system_message",
+                            "message": SESSION_TAKEOVER_MESSAGE,
+                        },
+                    )
                 continue
 
             if msg_type == "set_inventory_slots":
@@ -3929,6 +4044,9 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
         pass
     finally:
         await leave_world(client, world_cache)
+        profile_identity = get_client_profile_identity(client)
+        if profile_identity is not None:
+            release_profile_session(profile_identity, client_id)
         clients.pop(client_id, None)
 
 

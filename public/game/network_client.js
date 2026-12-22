@@ -41,9 +41,9 @@ export function createNetworkClientController({ state, settings, callbacks }) {
       }
     });
 
-    state.ws.addEventListener("close", () => {
+    state.ws.addEventListener("close", (event) => {
       if (typeof onClose === "function") {
-        onClose();
+        onClose(event);
       }
     });
 

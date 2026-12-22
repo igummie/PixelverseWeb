@@ -24,6 +24,7 @@ export function createAuthWorldFlowController({ state, elements, callbacks }) {
     getGuestDeviceId,
     isGuestUser,
     connectSocket,
+    claimSession,
     sendWs,
     resetReconnectState,
     clearActiveWorldRuntimeState,
@@ -70,6 +71,7 @@ export function createAuthWorldFlowController({ state, elements, callbacks }) {
     await loadWorldList();
     console.log("[auth] world list loaded");
     appendChatLine("system", `welcome ${username}!`);
+    await claimSession?.();
     showScreen("world");
     try {
       const newsResponse = await requestJson("/api/news", {
