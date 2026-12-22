@@ -4,13 +4,40 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from fastapi import WebSocketDisconnect
-from modules import player_data
+from modules import player_data, ws_runtime
 
 with patch.object(player_data, "initialize_db"):
     import app as pixelverse_app
 
 
 class WebSocketSessionTests(unittest.TestCase):
+    def test_leaving_player_broadcast_includes_the_last_world_position(self) -> None:
+        world = {
+            "players": {
+                "leaving": {
+                    "x": 4.25,
+                    "y": 2.5,
+                },
+            },
+        }
+        client = {"id": "leaving", "world_name": "start"}
+        broadcast = AsyncMock()
+
+        with patch.object(ws_runtime, "broadcast_to_world", broadcast):
+            asyncio.run(ws_runtime.leave_world(client, {"start": world}))
+
+        broadcast.assert_awaited_once_with(
+            world,
+            {
+                "type": "player_left",
+                "id": "leaving",
+                "x": 4.25,
+                "y": 2.5,
+            },
+        )
+        self.assertNotIn("leaving", world["players"])
+        self.assertIsNone(client["world_name"])
+
     def test_claim_session_replaces_before_a_world_is_joined(self) -> None:
         websocket = AsyncMock()
         websocket.receive_text.side_effect = [

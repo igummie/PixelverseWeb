@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "sounds": {
+    "JoinWorldSound": "__generated__/WAAAAAAAAAAAAH_wav.sound",
+    "LeaveWorldSound": "",
+    "BlockPunchGeneric": "",
+    "BlockPunchSandy": "",
+    "BlockPunchHard": "",
+    "BlockPunchSuperHard": "",
+    "BlockPunchMetal": "",
+    "BlockPlaceGeneric": "",
+    "BlockPlaceSandy": "",
+    "BlockPlaceHard": "",
+    "BlockPlaceSuperHard": "",
+    "BlockPlaceMetal": "",
+    "BlockBreakGeneric": "",
+    "BlockBreakSandy": "",
+    "BlockBreakHard": "",
+    "BlockBreakSuperHard": "",
+    "BlockBreakMetal": "",
+    "WorldLockGeneric": "",
+    "WorldLockHeavy": "",
+    "WorldLockCrystal": "",
+    "DoorGeneric": "",
+    "DoorPortal": "",
+    "DoorSpring": ""
+  }
+}

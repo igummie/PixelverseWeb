@@ -35,8 +35,16 @@ async def leave_world(client: dict[str, Any], world_cache: dict[str, dict[str, A
         client["world_name"] = None
         return
 
-    if client["id"] in world["players"]:
-        del world["players"][client["id"]]
-        await broadcast_to_world(world, {"type": "player_left", "id": client["id"]})
+    leaving_player = world["players"].pop(client["id"], None)
+    if leaving_player is not None:
+        await broadcast_to_world(
+            world,
+            {
+                "type": "player_left",
+                "id": client["id"],
+                "x": float(leaving_player["x"]),
+                "y": float(leaving_player["y"]),
+            },
+        )
 
     client["world_name"] = None

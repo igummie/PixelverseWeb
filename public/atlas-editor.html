@@ -15,6 +15,7 @@
       <a class="switchBtn" href="/weather-editor.html">Weather Editor</a>
       <a class="switchBtn" href="/event-editor.html">Event Editor</a>
       <a class="switchBtn" href="/news-editor.html">News Editor</a>
+      <a class="switchBtn" href="/sound-editor.html">Sound Editor</a>
       <a class="switchBtn" href="/item-manager.html">Item Manager</a>
       <a class="switchBtn" href="/world-editor.html">World Editor</a>
       <a class="switchBtn" href="/user-editor.html">User Editor</a>
@@ -383,6 +384,23 @@
         "WORLD_LOCK",
         "DOOR_ENTERABLE",
         "DOOR_WALKABLE",
+      ];
+      const BLOCK_SOUND_OPTIONS = [
+        { value: "generic", label: "Generic" },
+        { value: "sandy", label: "Sandy" },
+        { value: "hard", label: "Hard" },
+        { value: "super_hard", label: "Super hard" },
+        { value: "metal", label: "Metal" },
+      ];
+      const WORLD_LOCK_SOUND_OPTIONS = [
+        { value: "generic", label: "Generic" },
+        { value: "heavy", label: "Heavy" },
+        { value: "crystal", label: "Crystal" },
+      ];
+      const DOOR_SOUND_OPTIONS = [
+        { value: "generic", label: "Generic" },
+        { value: "portal", label: "Portal" },
+        { value: "spring", label: "Spring" },
       ];
 
       // zoom state for the create‑modal atlas preview will be part of the initial
@@ -2309,7 +2327,24 @@
           return;
         }
 
-        const keys = Object.keys(block).filter((key) => ![
+        const blockType = String(block.BLOCK_TYPE || "").trim().toUpperCase();
+        const soundFieldOptions = {
+          PLACE_SOUND_TYPE: BLOCK_SOUND_OPTIONS,
+          BREAK_SOUND_TYPE: BLOCK_SOUND_OPTIONS,
+        };
+        if (blockType === "WORLD_LOCK") {
+          soundFieldOptions.WORLD_LOCK_SOUND_TYPE = WORLD_LOCK_SOUND_OPTIONS;
+        }
+        if (blockType === "DOOR_ENTERABLE" || blockType === "DOOR_WALKABLE") {
+          soundFieldOptions.DOOR_SOUND_TYPE = DOOR_SOUND_OPTIONS;
+        }
+        const soundFieldKeys = new Set([
+          "PLACE_SOUND_TYPE",
+          "BREAK_SOUND_TYPE",
+          "WORLD_LOCK_SOUND_TYPE",
+          "DOOR_SOUND_TYPE",
+        ]);
+        const keys = Object.keys(block).filter((key) => (!soundFieldKeys.has(key) || soundFieldOptions[key]) && ![
           "ITEM_TYPE",
           "SEED_DROP_ID",
           "SEED_DROP_CHANCE",
@@ -2325,7 +2360,18 @@
             keys.splice(occupiedTextureIndex, 1);
           }
         }
-        for (const optionalKey of ["BLOCK_TYPE", "SEED_IDS", "ANIM_FRAMES", "ATLAS_TEXTURE_VARIANTS", "DROP_SELF", "DROP_SELF_CHANCE"]) {
+        for (const optionalKey of [
+          "BLOCK_TYPE",
+          "SEED_IDS",
+          "ANIM_FRAMES",
+          "ATLAS_TEXTURE_VARIANTS",
+          "DROP_SELF",
+          "DROP_SELF_CHANCE",
+          "PLACE_SOUND_TYPE",
+          "BREAK_SOUND_TYPE",
+          ...(soundFieldOptions.WORLD_LOCK_SOUND_TYPE ? ["WORLD_LOCK_SOUND_TYPE"] : []),
+          ...(soundFieldOptions.DOOR_SOUND_TYPE ? ["DOOR_SOUND_TYPE"] : []),
+        ]) {
           if (!keys.includes(optionalKey)) {
             keys.push(optionalKey);
           }
@@ -2339,7 +2385,9 @@
         });
 
         for (const key of keys) {
-            const value = key === "SEED_IDS"
+            const value = soundFieldOptions[key]
+                ? String(block[key] || "generic")
+                : key === "SEED_IDS"
                 ? normalizeSeedIdsForEditor(block)
                 : key === "ANIM_FRAMES"
                     ? normalizeAnimFramesForEditor(block)
@@ -2358,7 +2406,18 @@
             label.textContent = key;
 
             let input = null;
-            if (typeof value === "boolean") {
+            if (soundFieldOptions[key]) {
+                input = document.createElement("select");
+                input.className = "blockFieldInput";
+                for (const soundOption of soundFieldOptions[key]) {
+                    const option = document.createElement("option");
+                    option.value = soundOption.value;
+                    option.textContent = soundOption.label;
+                    input.appendChild(option);
+                }
+                input.value = value;
+                input.dataset.kind = "string";
+            } else if (typeof value === "boolean") {
                 input = document.createElement("select");
                 input.className = "blockFieldInput";
                 input.innerHTML = `<option value="true">true</option><option value="false">false</option>`;

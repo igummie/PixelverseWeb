@@ -22,9 +22,34 @@ To see what would be copied without changing anything:
     py scripts\sync_sbox_assets.py --dry-run
 
 The tool copies PNG and SVG files from public\assets\atlases and PNG files from
-public\assets\texture47. It validates atlas and Texture47 references first. It
-does not delete files, modify catalog JSON, or copy server-only Texture47
-configuration; that configuration is included in /api/bootstrap.
+public\assets\texture47. It also recursively syncs supported sound assets from
+public\assets\sounds to Assets\sounds\pixelverse in the s&box project. Supported
+formats include Sound Event (.sound/.vsndevts) and audio source files (.wav,
+.mp3, .ogg, .flac, .opus, and .vsnd). It validates atlas and Texture47
+references first. It does not delete unrelated files, modify catalog JSON, or
+copy server-only Texture47 configuration; that configuration is included in
+/api/bootstrap. The Sound Editor's Remove action deletes only the selected sound
+and its generated/compiled counterparts.
+
+Use the Sound Editor tab from Pixelverse Dev Tools to upload SoundEvent assets
+and their referenced audio files, then assign each event to its gameplay slot.
+Raw audio uploads are automatically wrapped in generated .sound events under
+public\assets\sounds\__generated__ so they can be assigned directly. The editor
+saves assignments to public\data\sound-library.json; the sync tool
+copies that configuration to Assets\sounds\pixelverse\sound-library.json along
+with the sound assets. The Pixelverse Sound Library GameObject reloads changed
+assignments while the s&box client is running. The Sound Editor provides browser
+preview, and its Remove action clears assignments and syncs the deletion. The
+web game and s&box client play configured sounds at their trigger locations.
+The s&box client's dedicated listener maps the 2D map plane to the horizontal
+audio plane so sounds pan consistently with the web client. Its runtime falloff
+uses the browser's inverse-distance curve and a 128-tile processing cutoff,
+with a lower overall gain to avoid overly loud close sounds. The Sound Editor
+stores reference distance, rolloff, and max distance per SoundEvent, and syncs
+those settings for both clients.
+The normal server startup sync also includes the sound assets and assignments.
+Block place/break categories are selected per block in the web Atlas Editor;
+world-lock and door categories are available for their matching block types.
 
 After syncing, reload the s&box game or re-authenticate so it fetches the latest
 definitions and atlas textures.
@@ -55,8 +80,10 @@ ADDING A BLOCK
    public\assets\texture47\configs\<id>.json. The block's TEXTURE47_ID must
    match both filenames. The sync tool checks these references.
 4. Configure gameplay fields such as TOUGHNESS, PLACEABLE, BREAKABLE,
-   DROP_SELF, GEM_CHANCE, and BLOCK_TYPE as appropriate. Use BLOCK_TYPE
-   BACKGROUND for wallpapers/background-layer tiles.
+   DROP_SELF, GEM_CHANCE, and BLOCK_TYPE as appropriate. In the Atlas Editor,
+   set PLACE_SOUND_TYPE and BREAK_SOUND_TYPE independently. World Lock blocks
+   also have WORLD_LOCK_SOUND_TYPE, and door blocks have DOOR_SOUND_TYPE. Use
+   BLOCK_TYPE BACKGROUND for wallpapers/background-layer tiles.
 5. Run the sync tool, then reload/re-authenticate the s&box client.
 
 

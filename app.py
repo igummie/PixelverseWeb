@@ -176,6 +176,7 @@ EDITOR_PAGE_NAMES = {
     "item-manager.html",
     "news-editor.html",
     "seed-editor.html",
+    "sound-editor.html",
     "splice-editor.html",
     "texture47-editor.html",
     "weather-editor.html",
@@ -848,6 +849,49 @@ def is_player_on_door_tile(player: dict[str, Any], door_x: int, door_y: int) -> 
         and door_y <= player_y + PLAYER_COLLIDER_HEIGHT / 2 < door_y + 1
         and abs(player_feet_y - (door_y + 1)) <= 0.2
     )
+
+
+def is_player_using_world_door(
+    world: dict[str, Any],
+    player: dict[str, Any],
+    tile_x: int,
+    tile_y: int,
+) -> bool:
+    door = sanitize_door(world.get("door"), int(world["width"]), int(world["height"]))
+    return (
+        tile_x == door["x"]
+        and tile_y == door["y"]
+        and is_player_on_door_tile(player, door["x"], door["y"])
+    )
+
+
+def get_entered_walkable_door_tile(
+    world: dict[str, Any],
+    previous_x: float,
+    previous_y: float,
+    x: float,
+    y: float,
+) -> tuple[int, int] | None:
+    width = int(world.get("width", 0))
+    height = int(world.get("height", 0))
+    previous_tile = (
+        int(previous_x + PLAYER_COLLIDER_WIDTH / 2),
+        int(previous_y + PLAYER_COLLIDER_HEIGHT / 2),
+    )
+    entered_tile = (
+        int(x + PLAYER_COLLIDER_WIDTH / 2),
+        int(y + PLAYER_COLLIDER_HEIGHT / 2),
+    )
+    tile_x, tile_y = entered_tile
+    if previous_tile == entered_tile or tile_x < 0 or tile_x >= width or tile_y < 0 or tile_y >= height:
+        return None
+
+    index = tile_y * width + tile_x
+    foreground = world.get("foreground", [])
+    if index >= len(foreground) or get_door_block_type(int(foreground[index])) != "DOOR_WALKABLE":
+        return None
+
+    return entered_tile
 
 
 def world_exists(name: str) -> bool:
@@ -2911,10 +2955,16 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                 x = max(0, min(world["width"] - 1, x))
                 y = max(0, min(world["height"] - 1, y))
 
-                try:
-                    previous_x = float(player.get("x", x))
-                except Exception:
-                    previous_x = x
+                previous_x = float(player["x"])
+                previous_y = float(player["y"])
+
+                entered_walkable_door = get_entered_walkable_door_tile(
+                    world,
+                    previous_x,
+                    previous_y,
+                    x,
+                    y,
+                )
 
                 horizontal_delta = x - previous_x
                 if horizontal_delta > 0.001:
@@ -2930,6 +2980,16 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     {"type": "player_moved", "id": client_id, "x": x, "y": y},
                     except_client_id=client_id,
                 )
+                if entered_walkable_door is not None:
+                    await broadcast_to_world(
+                        world,
+                        {
+                            "type": "door_walked",
+                            "id": client_id,
+                            "x": entered_walkable_door[0],
+                            "y": entered_walkable_door[1],
+                        },
+                    )
 
                 collected_ids, collected_total = collect_gems_for_player(world, player)
                 if collected_total > 0:
@@ -3253,17 +3313,16 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                 player = world["players"].get(client_id)
                 if not isinstance(player, dict):
                     continue
-                if action == "break" and get_door_block_type(int(world["foreground"][index])) == "DOOR_ENTERABLE":
+                if action == "break" and is_player_using_world_door(world, player, x, y):
+                    await leave_world(client, world_cache)
+                    await ws_send(websocket, {"type": "world_exit"})
+                    continue
+                if (
+                    action == "break"
+                    and get_door_block_type(int(world["foreground"][index])) == "DOOR_ENTERABLE"
+                    and is_player_on_door_tile(player, x, y)
+                ):
                     if time.time() < float(player.get("_door_travel_pending_until", 0)):
-                        continue
-                    if not is_player_on_door_tile(player, x, y):
-                        player["_door_travel_pending_until"] = (
-                            time.time() + DOOR_INTERACTION_COOLDOWN_SECONDS
-                        )
-                        await ws_send(
-                            websocket,
-                            {"type": "system_message", "message": "Stand in the door's tile to use it."},
-                        )
                         continue
                     config = get_world_door_configs(world).get(index, {})
                     target_world_input = str(config.get("target_world") or "").strip()
@@ -3285,6 +3344,15 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                             player["_door_travel_pending_until"] = (
                                 time.time() + DOOR_INTERACTION_COOLDOWN_SECONDS
                             )
+                            await broadcast_to_world(
+                                world,
+                                {
+                                    "type": "door_used",
+                                    "id": client_id,
+                                    "x": x,
+                                    "y": y,
+                                },
+                            )
                             player["x"], player["y"] = arrival_position
                             player["facing_x"] = 1
                             teleport_update = {
@@ -3303,6 +3371,15 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                             continue
 
                         player["_door_travel_pending_until"] = time.time() + 3
+                        await broadcast_to_world(
+                            world,
+                            {
+                                "type": "door_used",
+                                "id": client_id,
+                                "x": x,
+                                "y": y,
+                            },
+                        )
                         await ws_send(
                             websocket,
                             {

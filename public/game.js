@@ -68,6 +68,7 @@ import * as worldUtils from "./game/world_utils.js";
 import { createAssetsLoaderController } from "./game/assets_loader.js";
 import { createNetworkClientController } from "./game/network_client.js";
 import { createAuthWorldFlowController } from "./game/auth_world_flow.js";
+import { createGameSoundController } from "./game/sound.js";
 
 const screens = {
   main: document.getElementById("mainScreen"),
@@ -389,6 +390,17 @@ const networkClient = createNetworkClientController({
     getNetworkSimulationDelayMs,
     shouldDropSimulatedPacket,
   },
+});
+
+const gameSound = createGameSoundController();
+document.addEventListener("pointerdown", gameSound.unlock, { once: true });
+void gameSound.load().catch((error) => {
+  console.warn("[sound] Could not load the game sound library.", error);
+});
+window.addEventListener("focus", () => {
+  void gameSound.reload().catch((error) => {
+    console.warn("[sound] Could not refresh the game sound library.", error);
+  });
 });
 
 async function claimSessionForWorldMenu() {
@@ -1313,7 +1325,7 @@ function formatGrowthTimeRemaining(msRemaining) {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
-function getNearbyTreeForHint() {
+function getTreeOnPlayerTile() {
   if (!state.world || !state.selfId || state.plantedTrees.size === 0) {
     return null;
   }
@@ -1323,33 +1335,11 @@ function getNearbyTreeForHint() {
     return null;
   }
 
-  const playerCenterX = Number(me.x) + 0.36;
-  const playerCenterY = Number(me.y) + 0.46;
-  if (!Number.isFinite(playerCenterX) || !Number.isFinite(playerCenterY)) {
-    return null;
-  }
-
-  let nearest = null;
-  let nearestDistSq = Infinity;
-  for (const tree of state.plantedTrees.values()) {
-    const dx = (Number(tree.x) + 0.5) - playerCenterX;
-    const dy = (Number(tree.y) + 0.5) - playerCenterY;
-    const distSq = dx * dx + dy * dy;
-    if (distSq > 2.25) {
-      continue;
-    }
-
-    if (distSq < nearestDistSq) {
-      nearest = tree;
-      nearestDistSq = distSq;
-    }
-  }
-
-  return nearest;
+  return worldUtils.getTreeAtPlayerTile(state.plantedTrees, me);
 }
 
 function maybeShowTreeGrowthHint(nowMs) {
-  const tree = getNearbyTreeForHint();
+  const tree = getTreeOnPlayerTile();
   if (!tree) {
     if (state.treeHintAnchor && Array.isArray(state.treeHintAnchor.bubbles) && state.treeHintAnchor.bubbles.length > 0) {
       const bubble = state.treeHintAnchor.bubbles[0];
@@ -1985,6 +1975,11 @@ function handleSocketMessage(msg) {
     return;
   }
 
+  if (msg.type === "world_exit") {
+    leaveWorld();
+    return;
+  }
+
   if (msg.type === "world_snapshot") {
     resetReconnectState();
     closeDoorWrench();
@@ -2034,6 +2029,7 @@ function handleSocketMessage(msg) {
         state.lastUpdateAt = performance.now();
       }
     }
+    playGameSound("JoinWorldSound", state.me.x, state.me.y);
     renderWorldLockToolbar();
     renderWorldLockPlayerOptions();
 
@@ -2095,6 +2091,11 @@ function handleSocketMessage(msg) {
     return;
   }
 
+  if (msg.type === "door_used" || msg.type === "door_walked") {
+    playDoorSound(msg.x, msg.y);
+    return;
+  }
+
   if (msg.type === "door_config_updated") {
     const index = Number(msg.y) * state.world.width + Number(msg.x);
     if (Number.isInteger(index) && index >= 0 && index < state.world.foreground.length) {
@@ -2153,6 +2154,9 @@ function handleSocketMessage(msg) {
   if (msg.type === "player_joined") {
     initializeRemotePlayerTracking(msg.player);
     state.players.set(msg.player.id, msg.player);
+    if (msg.player.id !== state.selfId) {
+      playGameSound("JoinWorldSound", msg.player.x, msg.player.y);
+    }
     renderWorldLockPlayerOptions();
     pauseMenu.updatePauseInfo();
     gameStatus.textContent = `World: ${state.world.name} | Players: ${state.players.size}`;
@@ -2170,6 +2174,7 @@ function handleSocketMessage(msg) {
     }
 
     const username = leaving.username || "player";
+    playGameSound("LeaveWorldSound", leaving.x, leaving.y);
     appendChatLine("system", `${username} has left.`);
 
     const anchorX = Number.isFinite(leaving.renderX) ? leaving.renderX : leaving.x;
@@ -2329,20 +2334,43 @@ function handleSocketMessage(msg) {
   }
 
   if (msg.type === "tile_updated" && state.world) {
-    const index = msg.y * state.world.width + msg.x;
-    state.world.foreground[index] = Number(msg.foreground ?? msg.tile ?? 0);
-    state.world.background[index] = Number(msg.background ?? 0);
+    const tileX = Number(msg.x);
+    const tileY = Number(msg.y);
+    const index = tileY * state.world.width + tileX;
+    if (
+      Number.isInteger(tileX) &&
+      Number.isInteger(tileY) &&
+      index >= 0 &&
+      index < state.world.foreground.length
+    ) {
+      const oldForeground = Number(state.world.foreground[index]) || 0;
+      const oldBackground = Number(state.world.background[index]) || 0;
+      const nextForeground = Number(msg.foreground ?? msg.tile ?? 0);
+      const nextBackground = Number(msg.background ?? 0);
+      playTileChangeSounds(oldForeground, nextForeground, tileX, tileY);
+      playTileChangeSounds(oldBackground, nextBackground, tileX, tileY);
+      state.world.foreground[index] = nextForeground;
+      state.world.background[index] = nextBackground;
+    }
     clearTileDamageAt(msg.x, msg.y);
     updateWorldRenderTileArea(msg.x, msg.y);
     return;
   }
 
   if (msg.type === "tile_damage_update") {
+    const tileX = Number(msg.x);
+    const tileY = Number(msg.y);
+    const index = tileY * (state.world?.width || 0) + tileX;
+    const tileId = msg.layer === "background"
+      ? Number(state.world?.background?.[index] || 0)
+      : Number(state.world?.foreground?.[index] || 0);
+    playBlockSound("punch", tileId, tileX, tileY);
     setTileDamage(msg);
     return;
   }
 
   if (msg.type === "tree_damage_update") {
+    playGameSound("BlockPunchGeneric", msg.x, msg.y);
     setTileDamage({ x: msg.x, y: msg.y, hits: msg.hits, maxHits: msg.maxHits, layer: "tree" });
     return;
   }
@@ -2465,6 +2493,7 @@ function handleSocketMessage(msg) {
 
   if (msg.type === "tree_removed") {
     clearTileDamageAt(Number(msg.x), Number(msg.y), "tree");
+    playGameSound("BlockBreakGeneric", msg.x, msg.y);
     removePlantedTree(msg);
   }
 }
@@ -2486,11 +2515,100 @@ function sendWs(payload) {
 // wire the inventory helper so it can send drop requests
 inventory.setSendWs(sendWs);
 
+function playGameSound(slot, x, y) {
+  const soundX = Number(x);
+  const soundY = Number(y);
+  if (!Number.isFinite(soundX) || !Number.isFinite(soundY)) {
+    return;
+  }
+  void gameSound.play(slot, { x: soundX, y: soundY }, state.me);
+}
+
+function soundTypeSuffix(value) {
+  return String(value || "generic")
+    .trim()
+    .toLowerCase()
+    .replace(/[-\s]+/g, "_")
+    .split("_")
+    .filter(Boolean)
+    .map((part) => part[0].toUpperCase() + part.slice(1))
+    .join("");
+}
+
+function playBlockSound(action, blockId, x, y) {
+  const block = state.blockDefs.get(Math.floor(Number(blockId)));
+  if (!block) {
+    return;
+  }
+
+  const blockType = String(block.BLOCK_TYPE || "").toUpperCase();
+  if (blockType === "WORLD_LOCK") {
+    const soundType = String(block.WORLD_LOCK_SOUND_TYPE || "generic").toLowerCase();
+    if (["generic", "heavy", "crystal"].includes(soundType)) {
+      playGameSound(`WorldLock${soundTypeSuffix(soundType)}`, x, y);
+    }
+    return;
+  }
+
+  const typeField = action === "place" ? "PLACE_SOUND_TYPE" : "BREAK_SOUND_TYPE";
+  const soundType = String(block[typeField] || "generic").toLowerCase();
+  if (!["generic", "sandy", "hard", "super_hard", "metal"].includes(soundType)) {
+    return;
+  }
+  const actionName = action === "place" ? "Place" : action === "punch" ? "Punch" : "Break";
+  playGameSound(`Block${actionName}${soundTypeSuffix(soundType)}`, x, y);
+}
+
+function playTileChangeSounds(oldBlockId, newBlockId, x, y) {
+  const previous = Number(oldBlockId) || 0;
+  const next = Number(newBlockId) || 0;
+  if (previous === next) {
+    return;
+  }
+  if (previous > 0) {
+    playBlockSound("break", previous, x, y);
+  }
+  if (next > 0) {
+    playBlockSound("place", next, x, y);
+  }
+}
+
+function playDoorSound(x, y) {
+  if (!state.world) {
+    return;
+  }
+  const tileX = Number(x);
+  const tileY = Number(y);
+  const index = tileY * state.world.width + tileX;
+  if (
+    !Number.isInteger(tileX) ||
+    !Number.isInteger(tileY) ||
+    tileX < 0 ||
+    tileX >= state.world.width ||
+    tileY < 0 ||
+    tileY >= state.world.height
+  ) {
+    return;
+  }
+  const blockId = Number(state.world.foreground[index]) || 0;
+  const block = state.blockDefs.get(blockId);
+  if (!block || !["DOOR_ENTERABLE", "DOOR_WALKABLE"].includes(String(block.BLOCK_TYPE || "").toUpperCase())) {
+    return;
+  }
+  const soundType = String(block.DOOR_SOUND_TYPE || "generic").toLowerCase();
+  if (["generic", "portal", "spring"].includes(soundType)) {
+    playGameSound(`Door${soundTypeSuffix(soundType)}`, tileX, tileY);
+  }
+}
+
 async function enterWorld(targetWorldName = null) {
   await authWorldFlow.enterWorld(targetWorldName);
 }
 
 function leaveWorld() {
+  if (state.world) {
+    playGameSound("LeaveWorldSound", state.me.x, state.me.y);
+  }
   state.worldEditOverlay = false;
   state.placingWorldLock = false;
   closeWorldLockSettings();

@@ -73,6 +73,24 @@ class DoorSystemTests(unittest.TestCase):
         self.assertNotIn("OCCUPIED_ATLAS_TEXTURE", enterable)
         self.assertIn("OCCUPIED_ATLAS_TEXTURE", walkable)
 
+    def test_walkable_door_sound_event_only_triggers_when_entering_the_tile(self) -> None:
+        world = {
+            "width": 3,
+            "height": 1,
+            "foreground": [0, 69, 0],
+        }
+
+        self.assertEqual(
+            pixelverse_app.get_entered_walkable_door_tile(world, 0.0, 0.0, 0.7, 0.0),
+            (1, 0),
+        )
+        self.assertIsNone(
+            pixelverse_app.get_entered_walkable_door_tile(world, 0.4, 0.0, 0.5, 0.0),
+        )
+        self.assertIsNone(
+            pixelverse_app.get_entered_walkable_door_tile(world, 0.7, 0.0, 1.7, 0.0),
+        )
+
     def test_sanitizes_door_configs_and_discards_invalid_tile_indexes(self) -> None:
         configs = world_utils.sanitize_door_configs(
             {
@@ -255,6 +273,25 @@ class DoorSystemTests(unittest.TestCase):
                 {"x": 1.14, "y": 1.5},
                 door_x=1,
                 door_y=1,
+            )
+        )
+
+    def test_world_door_exits_only_when_used_from_its_tile(self) -> None:
+        world = {
+            "width": 3,
+            "height": 3,
+            "door": {"x": 1, "y": 1},
+        }
+        player = {"x": 1.14, "y": 1.08}
+
+        self.assertTrue(pixelverse_app.is_player_using_world_door(world, player, 1, 1))
+        self.assertFalse(pixelverse_app.is_player_using_world_door(world, player, 0, 1))
+        self.assertFalse(
+            pixelverse_app.is_player_using_world_door(
+                world,
+                {"x": 2.14, "y": 1.08},
+                1,
+                1,
             )
         )
 

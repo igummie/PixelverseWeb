@@ -23,6 +23,26 @@ export function getDoorLabelAtPlayerTile(world, player, blockDefs) {
   return { tileX, tileY, label };
 }
 
+export function getTreeAtPlayerTile(plantedTrees, player) {
+  if (!plantedTrees || typeof plantedTrees.values !== "function" || !player) {
+    return null;
+  }
+
+  const tileX = Math.floor(Number(player.x) + 0.36);
+  const tileY = Math.floor(Number(player.y) + 0.46);
+  if (!Number.isFinite(tileX) || !Number.isFinite(tileY)) {
+    return null;
+  }
+
+  for (const tree of plantedTrees.values()) {
+    if (Math.floor(Number(tree?.x)) === tileX && Math.floor(Number(tree?.y)) === tileY) {
+      return tree;
+    }
+  }
+
+  return null;
+}
+
 // wrappers around the worldRender instance stored in state
 export function isTexture47Block(block) {
   return state.worldRender?.isTexture47Block(block);

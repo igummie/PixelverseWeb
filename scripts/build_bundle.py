@@ -22,6 +22,7 @@ WORLD_RENDER_JS = PUBLIC / "game" / "world_render.js"
 ASSETS_LOADER_JS = PUBLIC / "game" / "assets_loader.js"
 NETWORK_CLIENT_JS = PUBLIC / "game" / "network_client.js"
 AUTH_WORLD_FLOW_JS = PUBLIC / "game" / "auth_world_flow.js"
+SOUND_JS = PUBLIC / "game" / "sound.js"
 
 # newly extracted modules
 STATE_JS = PUBLIC / "game" / "state.js"
@@ -113,6 +114,11 @@ def strip_imports(source: str) -> str:
         "",
         source,
     )
+    source = re.sub(
+        r"(?ms)^\s*import\s*\{.*?\}\s*from\s*\"\.\/game\/sound\.js\";\s*",
+        "",
+        source,
+    )
     # remove imports of newly added utility modules
     # remove imports of newly added utility modules (both /game/ and local relative)
     source = re.sub(
@@ -173,6 +179,7 @@ def main() -> None:
     assets_loader = read_module(ASSETS_LOADER_JS)
     network_client = read_module(NETWORK_CLIENT_JS)
     auth_world_flow = read_module(AUTH_WORLD_FLOW_JS)
+    sound = read_module(SOUND_JS)
     game = strip_imports(strip_exports(GAME_JS.read_text(encoding="utf-8"))).strip()
 
     output = "\n\n".join(
@@ -197,6 +204,7 @@ def main() -> None:
             assets_loader,
             network_client,
             auth_world_flow,
+            sound,
             game,
             "",
         ]

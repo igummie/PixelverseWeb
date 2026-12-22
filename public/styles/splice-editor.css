@@ -1,8 +1,8 @@
 :root { color-scheme: dark; --ink: #e8edf2; --muted: #94a3b8; --panel: #17212b; --panel-2: #0f1821; --line: #344554; --accent: #f5b942; --teal: #46d6c2; --pink: #ef8fb4; }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; overflow: hidden; color: var(--ink); background: #0a1118; font-family: "Trebuchet MS", "Segoe UI", sans-serif; }
-.editorSwitcher { position: fixed; top: 10px; left: 10px; z-index: 60; display: flex; gap: 8px; padding: 6px; border: 1px solid #374151; border-radius: 10px; background: rgba(17, 24, 39, .92); }
-.switchBtn { display: inline-block; padding: 6px 10px; border: 1px solid #334155; border-radius: 8px; color: #bfdbfe; background: #0f172a; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; font-size: 12px; font-weight: 700; text-decoration: none; }
+.editorSwitcher { position: fixed; top: 10px; left: 10px; z-index: 60; display: flex; gap: 8px; max-width: calc(100vw - 20px); overflow-x: auto; padding: 6px; border: 1px solid #374151; border-radius: 10px; background: rgba(17, 24, 39, .92); }
+.switchBtn { display: inline-block; flex: 0 0 auto; white-space: nowrap; padding: 6px 10px; border: 1px solid #334155; border-radius: 8px; color: #bfdbfe; background: #0f172a; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; font-size: 12px; font-weight: 700; text-decoration: none; }
 .switchBtn.active { border-color: #22c55e; color: #052e16; background: #86efac; }
 .appShell { display: grid; grid-template-columns: 250px minmax(500px, 1fr) 280px; height: 100vh; padding-top: 58px; }
 .sidebar, .inspector { min-width: 0; padding: 16px; border-right: 1px solid var(--line); background: var(--panel); overflow: auto; }

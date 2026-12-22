@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pixelverse Sound Editor</title>
+    <link rel="stylesheet" href="/styles/atlas-editor.css" />
+    <style>
+      .soundLayout {
+        grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+      }
+
+      .soundUploadRow {
+        display: grid;
+        gap: 8px;
+      }
+
+      .soundUploadRow input,
+      .soundAssignments select {
+        width: 100%;
+      }
+
+      .soundAssetList,
+      .soundAssignments {
+        display: grid;
+        gap: 10px;
+      }
+
+      .soundAssetList {
+        max-height: calc(100vh - 260px);
+        overflow: auto;
+      }
+
+      .soundAsset {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        justify-content: space-between;
+        align-items: start;
+        gap: 8px;
+        border: 1px solid #374151;
+        border-radius: 7px;
+        background: #0f172a;
+        padding: 8px;
+        overflow-wrap: anywhere;
+      }
+
+      .soundAssetInfo {
+        display: grid;
+        gap: 4px;
+      }
+
+      .soundAssetActions {
+        display: flex;
+        flex: 0 0 auto;
+        gap: 6px;
+      }
+
+      .soundFalloff {
+        grid-column: 1 / -1;
+        border-top: 1px solid #374151;
+        padding-top: 6px;
+      }
+
+      .soundFalloff summary {
+        cursor: pointer;
+        color: #cbd5e1;
+        font-size: 12px;
+      }
+
+      .soundFalloffControls {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        gap: 8px;
+        margin-top: 8px;
+      }
+
+      .soundFalloffControls label {
+        display: grid;
+        gap: 4px;
+        color: #9ca3af;
+        font-size: 12px;
+      }
+
+      .soundFalloffControls input {
+        width: 100%;
+      }
+
+      .soundAssetType,
+      .soundHint {
+        color: #9ca3af;
+        font-size: 12px;
+      }
+
+      .soundGroup {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 10px;
+        border: 1px solid #374151;
+        border-radius: 8px;
+        padding: 12px;
+      }
+
+      .soundGroup legend {
+        padding: 0 6px;
+        font-weight: 700;
+      }
+
+      .soundSlot {
+        display: grid;
+        gap: 4px;
+      }
+
+      .soundActions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .soundStatus {
+        min-height: 18px;
+        color: #86efac;
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+
+      .soundStatus.error {
+        color: #fca5a5;
+      }
+
+      @media (max-width: 760px) {
+        .soundLayout {
+          grid-template-columns: 1fr;
+        }
+
+        .soundAssetList {
+          max-height: 260px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="editorSwitcher" aria-label="Editor Switcher">
+      <a class="switchBtn" href="/texture47-editor.html">Texture47 Editor</a>
+      <a class="switchBtn" href="/atlas-editor.html">Block Editor</a>
+      <a class="switchBtn" href="/seed-editor.html">Seed Editor</a>
+      <a class="switchBtn" href="/splice-editor.html">Splice Editor</a>
+      <a class="switchBtn" href="/weather-editor.html">Weather Editor</a>
+      <a class="switchBtn" href="/event-editor.html">Event Editor</a>
+      <a class="switchBtn" href="/news-editor.html">News Editor</a>
+      <a class="switchBtn active" href="/sound-editor.html">Sound Editor</a>
+      <a class="switchBtn" href="/item-manager.html">Item Manager</a>
+      <a class="switchBtn" href="/world-editor.html">World Editor</a>
+      <a class="switchBtn" href="/user-editor.html">User Editor</a>
+    </div>
+
+    <main class="layout soundLayout">
+      <section class="panel">
+        <div class="title">Sound Editor</div>
+        <div class="subtitle">
+          Upload SoundEvent assets or raw audio files. Raw audio is automatically wrapped so it can
+          be assigned to the Pixelverse Sound Library in s&amp;box. Set falloff per SoundEvent; the
+          same settings apply to every slot using that sound.
+        </div>
+        <div class="soundUploadRow">
+          <input
+            id="soundFilesInput"
+            type="file"
+            multiple
+            accept=".sound,.vsndevts,.vsnd,.wav,.mp3,.ogg,.flac,.opus"
+          />
+          <button id="uploadSoundsBtn" type="button">Upload Sound Assets</button>
+        </div>
+        <div class="soundHint">
+          Uploaded .wav, .mp3, .ogg, .flac, .opus, and .vsnd files appear as assignable generated
+          SoundEvents. You can also upload existing .sound or .vsndevts assets.
+        </div>
+        <div id="soundAssetList" class="soundAssetList" aria-label="Uploaded sound assets"></div>
+      </section>
+
+      <section class="panel">
+        <div class="title">Sound Assignments</div>
+        <div class="subtitle">
+          Choose a SoundEvent for each gameplay sound. Save changes, then sync them and the uploaded
+          assets to s&amp;box.
+        </div>
+        <div id="soundAssignments" class="soundAssignments"></div>
+        <div class="soundActions">
+          <button id="reloadSoundsBtn" class="secondary" type="button">Reload</button>
+          <button id="saveSoundsBtn" type="button">Save Assignments</button>
+          <button id="saveAndSyncSoundsBtn" type="button">Save &amp; Sync to s&amp;box</button>
+        </div>
+        <div id="soundStatus" class="soundStatus" role="status" aria-live="polite"></div>
+      </section>
+    </main>
+
+    <script>
+      (() => {
+        const slots = [
+          { group: "World", key: "JoinWorldSound", label: "Joining the world" },
+          { group: "World", key: "LeaveWorldSound", label: "Leaving the world" },
+          { group: "Block Punch", key: "BlockPunchGeneric", label: "Generic" },
+          { group: "Block Punch", key: "BlockPunchSandy", label: "Sandy" },
+          { group: "Block Punch", key: "BlockPunchHard", label: "Hard" },
+          { group: "Block Punch", key: "BlockPunchSuperHard", label: "Super hard" },
+          { group: "Block Punch", key: "BlockPunchMetal", label: "Metal" },
+          { group: "Block Place", key: "BlockPlaceGeneric", label: "Generic" },
+          { group: "Block Place", key: "BlockPlaceSandy", label: "Sandy" },
+          { group: "Block Place", key: "BlockPlaceHard", label: "Hard" },
+          { group: "Block Place", key: "BlockPlaceSuperHard", label: "Super hard" },
+          { group: "Block Place", key: "BlockPlaceMetal", label: "Metal" },
+          { group: "Block Break", key: "BlockBreakGeneric", label: "Generic" },
+          { group: "Block Break", key: "BlockBreakSandy", label: "Sandy" },
+          { group: "Block Break", key: "BlockBreakHard", label: "Hard" },
+          { group: "Block Break", key: "BlockBreakSuperHard", label: "Super hard" },
+          { group: "Block Break", key: "BlockBreakMetal", label: "Metal" },
+          { group: "World Lock", key: "WorldLockGeneric", label: "Generic" },
+          { group: "World Lock", key: "WorldLockHeavy", label: "Heavy" },
+          { group: "World Lock", key: "WorldLockCrystal", label: "Crystal" },
+          { group: "Doors", key: "DoorGeneric", label: "Generic" },
+          { group: "Doors", key: "DoorPortal", label: "Portal" },
+          { group: "Doors", key: "DoorSpring", label: "Spring" },
+        ];
+        const status = document.getElementById("soundStatus");
+        const assetList = document.getElementById("soundAssetList");
+        const assignmentsRoot = document.getElementById("soundAssignments");
+        const defaultFalloff = {
+          referenceDistanceTiles: 1,
+          rolloffFactor: 0.25,
+          maxDistanceTiles: 128,
+        };
+        let currentAssignments = {};
+        let currentFalloffs = {};
+        let falloffSettingsSupported = false;
+        let soundEvents = [];
+        let activePreview = null;
+
+        async function request(url, options) {
+          const response = await fetch(url, options);
+          const contentType = response.headers.get("content-type") || "";
+          const data = contentType.includes("application/json") ? await response.json() : {};
+          if (!response.ok) {
+            throw new Error(data.detail || `Request failed (${response.status}).`);
+          }
+          return data;
+        }
+
+        function setStatus(message, isError = false) {
+          status.textContent = message;
+          status.classList.toggle("error", isError);
+        }
+
+        function renderAssets(assets) {
+          assetList.replaceChildren();
+          const events = assets.filter((asset) => asset.assignable);
+          if (!events.length) {
+            const empty = document.createElement("div");
+            empty.className = "soundHint";
+            empty.textContent = "No sound assets uploaded yet.";
+            assetList.appendChild(empty);
+            return;
+          }
+
+          for (const asset of events) {
+            const row = document.createElement("div");
+            row.className = "soundAsset";
+            const info = document.createElement("div");
+            info.className = "soundAssetInfo";
+            const name = document.createElement("span");
+            name.textContent = asset.sourcePath
+              ? `${asset.sourcePath} (automatic SoundEvent)`
+              : asset.path;
+            const type = document.createElement("span");
+            type.className = "soundAssetType";
+            type.textContent = asset.sourcePath
+              ? "Auto SoundEvent"
+              : asset.assignable
+                ? "SoundEvent"
+                : asset.extension.slice(1).toUpperCase();
+            const actions = document.createElement("div");
+            actions.className = "soundAssetActions";
+            const previewButton = document.createElement("button");
+            previewButton.className = "secondary";
+            previewButton.type = "button";
+            previewButton.textContent = "Preview";
+            previewButton.disabled = !asset.previewPath;
+            previewButton.title = asset.previewPath
+              ? "Play this sound in the browser"
+              : "This SoundEvent does not reference browser-playable audio.";
+            previewButton.addEventListener("click", () => previewSound(asset));
+            const removeButton = document.createElement("button");
+            removeButton.className = "secondary";
+            removeButton.type = "button";
+            removeButton.textContent = "Remove";
+            removeButton.addEventListener("click", () => removeSound(asset));
+            actions.append(previewButton, removeButton);
+            info.append(name, type);
+            row.append(info, actions);
+            row.appendChild(createFalloffEditor(asset));
+            assetList.appendChild(row);
+          }
+        }
+
+        function createFalloffEditor(asset) {
+          const settings = { ...defaultFalloff, ...(currentFalloffs[asset.path] || {}) };
+          const details = document.createElement("details");
+          details.className = "soundFalloff";
+          details.dataset.falloffAsset = asset.path;
+          const summary = document.createElement("summary");
+          summary.textContent = "Falloff settings";
+          details.appendChild(summary);
+
+          const controls = document.createElement("div");
+          controls.className = "soundFalloffControls";
+          const fields = [
+            { key: "referenceDistanceTiles", label: "Reference distance (tiles)", min: 0.1, max: 128, step: 0.1 },
+            { key: "rolloffFactor", label: "Rolloff factor", min: 0, max: 1, step: 0.05 },
+            { key: "maxDistanceTiles", label: "Max distance (tiles)", min: 1, max: 512, step: 1 },
+          ];
+          for (const field of fields) {
+            const label = document.createElement("label");
+            label.textContent = field.label;
+            const input = document.createElement("input");
+            input.type = "number";
+            input.min = String(field.min);
+            input.max = String(field.max);
+            input.step = String(field.step);
+            input.required = true;
+            input.value = String(settings[field.key]);
+            input.dataset.falloffSetting = field.key;
+            input.disabled = !falloffSettingsSupported;
+            label.appendChild(input);
+            controls.appendChild(label);
+          }
+          details.appendChild(controls);
+          return details;
+        }
+
+        async function previewSound(asset) {
+          if (!asset.previewPath) {
+            return;
+          }
+          activePreview?.pause();
+          const preview = new Audio(asset.previewPath);
+          activePreview = preview;
+          preview.addEventListener("ended", () => {
+            if (activePreview === preview) {
+              activePreview = null;
+            }
+          }, { once: true });
+          try {
+            await preview.play();
+            if (activePreview === preview) {
+              setStatus(`Previewing ${asset.sourcePath || asset.path}.`);
+            }
+          } catch (error) {
+            if (activePreview === preview) {
+              activePreview = null;
+            }
+            setStatus(`Could not preview sound: ${error.message}`, true);
+          }
+        }
+
+        async function removeSound(asset) {
+          const label = asset.sourcePath || asset.path;
+          if (!window.confirm(`Remove "${label}" from the sound library and s&box project?`)) {
+            return;
+          }
+
+          try {
+            const removed = await request("/api/tools/sounds/remove", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ assetPath: asset.path }),
+            });
+            await loadEditorData();
+            try {
+              const synced = await request("/api/tools/sounds/sync", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ removePaths: removed.deletedPaths }),
+              });
+              setStatus(`Removed ${label} and synced the updated library. ${synced.output || ""}`);
+            } catch (error) {
+              setStatus(
+                `Removed ${label} from the web library, but s&box sync failed: ${error.message}`,
+                true,
+              );
+            }
+          } catch (error) {
+            setStatus(error.message, true);
+          }
+        }
+
+        function renderAssignments() {
+          assignmentsRoot.replaceChildren();
+          const groups = new Map();
+          for (const slot of slots) {
+            if (!groups.has(slot.group)) {
+              const fieldset = document.createElement("fieldset");
+              fieldset.className = "soundGroup";
+              const legend = document.createElement("legend");
+              legend.textContent = slot.group;
+              fieldset.appendChild(legend);
+              groups.set(slot.group, fieldset);
+              assignmentsRoot.appendChild(fieldset);
+            }
+
+            const label = document.createElement("label");
+            label.className = "soundSlot";
+            label.textContent = slot.label;
+            const select = document.createElement("select");
+            select.dataset.soundSlot = slot.key;
+            const emptyOption = document.createElement("option");
+            emptyOption.value = "";
+            emptyOption.textContent = "Not assigned";
+            select.appendChild(emptyOption);
+            for (const soundEvent of soundEvents) {
+              const option = document.createElement("option");
+              option.value = soundEvent.path;
+              option.textContent = soundEvent.sourcePath
+                ? `${soundEvent.sourcePath} (automatic SoundEvent)`
+                : soundEvent.path;
+              select.appendChild(option);
+            }
+
+            const currentValue = currentAssignments[slot.key] || "";
+            if (currentValue && !soundEvents.some((soundEvent) => soundEvent.path === currentValue)) {
+              const missingOption = document.createElement("option");
+              missingOption.value = currentValue;
+              missingOption.textContent = `Missing asset: ${currentValue}`;
+              select.appendChild(missingOption);
+            }
+            select.value = currentValue;
+            label.appendChild(select);
+            groups.get(slot.group).appendChild(label);
+          }
+        }
+
+        async function loadEditorData() {
+          const data = await request("/api/tools/sounds");
+          currentAssignments = data.assignments || {};
+          falloffSettingsSupported = Object.prototype.hasOwnProperty.call(data, "falloffs");
+          currentFalloffs = data.falloffs || {};
+          soundEvents = (data.assets || []).filter((asset) => asset.assignable);
+          renderAssets(data.assets || []);
+          renderAssignments();
+          if (!falloffSettingsSupported) {
+            setStatus(
+              "Per-sound falloff editing is disabled until the web server is restarted.",
+              true,
+            );
+          }
+        }
+
+        function collectAssignments() {
+          return Object.fromEntries(
+            [...assignmentsRoot.querySelectorAll("[data-sound-slot]")].map((select) => [
+              select.dataset.soundSlot,
+              select.value,
+            ]),
+          );
+        }
+
+        function collectFalloffs() {
+          return Object.fromEntries(
+            [...assetList.querySelectorAll("[data-falloff-asset]")].map((details) => {
+              const settings = {};
+              for (const input of details.querySelectorAll("[data-falloff-setting]")) {
+                if (!input.checkValidity() || !Number.isFinite(Number(input.value))) {
+                  input.reportValidity();
+                  throw new Error(`Enter valid falloff settings for ${details.dataset.falloffAsset}.`);
+                }
+                settings[input.dataset.falloffSetting] = Number(input.value);
+              }
+              return [details.dataset.falloffAsset, settings];
+            }),
+          );
+        }
+
+        async function saveAssignments() {
+          const body = { assignments: collectAssignments() };
+          if (falloffSettingsSupported) {
+            body.falloffs = collectFalloffs();
+          }
+          const data = await request("/api/tools/sounds/save", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          currentAssignments = data.assignments;
+          currentFalloffs = data.falloffs || currentFalloffs;
+          return data;
+        }
+
+        document.getElementById("reloadSoundsBtn").addEventListener("click", async () => {
+          try {
+            await loadEditorData();
+            setStatus("Sound assets and assignments reloaded.");
+          } catch (error) {
+            setStatus(error.message, true);
+          }
+        });
+
+        document.getElementById("uploadSoundsBtn").addEventListener("click", async () => {
+          const files = [...document.getElementById("soundFilesInput").files];
+          if (!files.length) {
+            setStatus("Choose at least one sound asset to upload.", true);
+            return;
+          }
+          try {
+            for (const file of files) {
+              const body = new FormData();
+              body.append("file", file);
+              await request("/api/tools/sounds/upload", { method: "POST", body });
+            }
+            await loadEditorData();
+            setStatus(`Uploaded ${files.length} sound asset(s).`);
+          } catch (error) {
+            setStatus(error.message, true);
+          }
+        });
+
+        document.getElementById("saveSoundsBtn").addEventListener("click", async () => {
+          try {
+            await saveAssignments();
+            setStatus(
+              falloffSettingsSupported
+                ? "Sound assignments and per-sound falloffs saved."
+                : "Sound assignments saved. Restart the web server to enable falloff editing.",
+            );
+          } catch (error) {
+            setStatus(error.message, true);
+          }
+        });
+
+        document.getElementById("saveAndSyncSoundsBtn").addEventListener("click", async () => {
+          try {
+            await saveAssignments();
+          } catch (error) {
+            setStatus(error.message, true);
+            return;
+          }
+
+          try {
+            const result = await request("/api/tools/sounds/sync", { method: "POST" });
+            const falloffNotice = falloffSettingsSupported
+              ? ""
+              : " Restart the web server to enable falloff editing.";
+            setStatus(`Assignments saved and synced to s&box.${falloffNotice} ${result.output || ""}`);
+          } catch (error) {
+            setStatus(`Assignments saved, but syncing failed: ${error.message}`, true);
+          }
+        });
+
+        loadEditorData().catch((error) => setStatus(error.message, true));
+      })();
+    </script>
+  </body>
+</html>

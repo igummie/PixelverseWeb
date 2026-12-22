@@ -35,6 +35,8 @@ body {
   z-index: 60;
   display: flex;
   gap: 8px;
+  max-width: calc(100vw - 20px);
+  overflow-x: auto;
   background: rgba(17, 24, 39, 0.92);
   border: 1px solid #374151;
   border-radius: 10px;
@@ -43,6 +45,8 @@ body {
 
 .switchBtn {
   display: inline-block;
+  flex: 0 0 auto;
+  white-space: nowrap;
   text-decoration: none;
   color: #bfdbfe;
   border: 1px solid #334155;

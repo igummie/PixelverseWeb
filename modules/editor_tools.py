@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import json
+import math
 import re
+import subprocess
+import sys
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Callable
+from urllib.parse import quote
 
 from modules.events import load_events_payload
 
@@ -40,6 +44,58 @@ def _extract_number(value: Any, default: float = 0.0) -> float:
 
 
 ALLOWED_ITEM_TYPES = {"seed", "block", "furniture", "clothes"}
+BLOCK_SOUND_TYPES = ("generic", "sandy", "hard", "super_hard", "metal")
+WORLD_LOCK_SOUND_TYPES = ("generic", "heavy", "crystal")
+DOOR_SOUND_TYPES = ("generic", "portal", "spring")
+SOUND_LIBRARY_SLOTS = (
+    "JoinWorldSound",
+    "LeaveWorldSound",
+    "BlockPunchGeneric",
+    "BlockPunchSandy",
+    "BlockPunchHard",
+    "BlockPunchSuperHard",
+    "BlockPunchMetal",
+    "BlockPlaceGeneric",
+    "BlockPlaceSandy",
+    "BlockPlaceHard",
+    "BlockPlaceSuperHard",
+    "BlockPlaceMetal",
+    "BlockBreakGeneric",
+    "BlockBreakSandy",
+    "BlockBreakHard",
+    "BlockBreakSuperHard",
+    "BlockBreakMetal",
+    "WorldLockGeneric",
+    "WorldLockHeavy",
+    "WorldLockCrystal",
+    "DoorGeneric",
+    "DoorPortal",
+    "DoorSpring",
+)
+DEFAULT_SOUND_FALLOFF = {
+    "referenceDistanceTiles": 1.0,
+    "rolloffFactor": 0.25,
+    "maxDistanceTiles": 128.0,
+}
+SOUND_ASSET_EXTENSIONS = {
+    ".sound",
+    ".vsndevts",
+    ".vsnd",
+    ".wav",
+    ".mp3",
+    ".ogg",
+    ".flac",
+    ".opus",
+}
+SOUND_EVENT_EXTENSIONS = {".sound", ".vsndevts"}
+SOUND_SOURCE_EXTENSIONS = SOUND_ASSET_EXTENSIONS - SOUND_EVENT_EXTENSIONS
+SOUND_BROWSER_EXTENSIONS = {".wav", ".mp3", ".ogg", ".flac", ".opus"}
+SOUND_TYPE_FIELDS = {
+    "PLACE_SOUND_TYPE": BLOCK_SOUND_TYPES,
+    "BREAK_SOUND_TYPE": BLOCK_SOUND_TYPES,
+    "WORLD_LOCK_SOUND_TYPE": WORLD_LOCK_SOUND_TYPES,
+    "DOOR_SOUND_TYPE": DOOR_SOUND_TYPES,
+}
 
 
 def normalize_item_type(value: Any, default: str = "seed") -> str:
@@ -105,6 +161,19 @@ class SaveNewsDataBody(BaseModel):
     pages: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class SaveSoundLibraryBody(BaseModel):
+    assignments: dict[str, Any] = Field(default_factory=dict)
+    falloffs: dict[str, dict[str, Any]] | None = None
+
+
+class RemoveSoundAssetBody(BaseModel):
+    assetPath: str
+
+
+class SyncSoundAssetsBody(BaseModel):
+    removePaths: list[str] = Field(default_factory=list)
+
+
 class SaveSpliceDataBody(BaseModel):
     version: int = Field(default=1, ge=1)
     nodes: list[dict[str, Any]] = Field(default_factory=list)
@@ -141,6 +210,348 @@ def sanitize_asset_filename(filename: str) -> str:
         return ""
 
     return f"{stem}{ext}"
+
+
+def normalize_sound_library_assignments(
+    assignments: dict[str, Any],
+    sound_dir: Path,
+) -> dict[str, str]:
+    unknown_slots = set(assignments) - set(SOUND_LIBRARY_SLOTS)
+    if unknown_slots:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown sound slot(s): {', '.join(sorted(unknown_slots))}.",
+        )
+
+    sound_root = sound_dir.resolve()
+    normalized: dict[str, str] = {}
+    for slot in SOUND_LIBRARY_SLOTS:
+        raw_path = assignments.get(slot, "")
+        if not isinstance(raw_path, str):
+            raise HTTPException(status_code=400, detail=f"{slot} must be a sound event path.")
+
+        relative_path = raw_path.strip()
+        if not relative_path:
+            normalized[slot] = ""
+            continue
+        if "\\" in relative_path or ":" in relative_path:
+            raise HTTPException(status_code=400, detail=f"Invalid sound event path for {slot}.")
+
+        path_parts = relative_path.split("/")
+        if any(
+            not part
+            or part in {".", ".."}
+            or not re.fullmatch(r"[a-zA-Z0-9_.-]+", part)
+            or part.startswith(".")
+            for part in path_parts
+        ):
+            raise HTTPException(status_code=400, detail=f"Invalid sound event path for {slot}.")
+
+        asset_path = PurePosixPath(relative_path)
+        if asset_path.suffix.lower() not in SOUND_EVENT_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{slot} must reference a .sound or .vsndevts asset.",
+            )
+
+        resolved_path = sound_dir.joinpath(*path_parts).resolve()
+        try:
+            resolved_path.relative_to(sound_root)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=f"Invalid sound event path for {slot}.") from error
+        if not resolved_path.is_file():
+            raise HTTPException(status_code=400, detail=f"Sound event asset not found for {slot}: {relative_path}")
+
+        normalized[slot] = asset_path.as_posix()
+
+    return normalized
+
+
+def _read_sound_library_payload(path: Path) -> dict[str, Any] | None:
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except FileNotFoundError:
+        return None
+    except json.JSONDecodeError as error:
+        raise HTTPException(status_code=500, detail=f"Invalid sound library configuration: {error}") from error
+
+    if not isinstance(payload, dict) or not isinstance(payload.get("sounds"), dict):
+        raise HTTPException(status_code=500, detail="Invalid sound library configuration structure.")
+    return payload
+
+
+def read_sound_library_assignments(path: Path) -> dict[str, str]:
+    payload = _read_sound_library_payload(path)
+    if payload is None:
+        return {slot: "" for slot in SOUND_LIBRARY_SLOTS}
+
+    assignments = payload["sounds"]
+    result: dict[str, str] = {}
+    for slot in SOUND_LIBRARY_SLOTS:
+        value = assignments.get(slot, "")
+        if not isinstance(value, str):
+            raise HTTPException(status_code=500, detail=f"Invalid saved sound assignment for {slot}.")
+        result[slot] = value
+    return result
+
+
+def normalize_sound_falloff_settings(
+    settings: Any,
+    error_status: int = 400,
+) -> dict[str, float]:
+    if not isinstance(settings, dict):
+        raise HTTPException(status_code=error_status, detail="Sound falloff settings must be an object.")
+
+    allowed_fields = set(DEFAULT_SOUND_FALLOFF)
+    unknown_fields = set(settings) - allowed_fields
+    if unknown_fields:
+        raise HTTPException(
+            status_code=error_status,
+            detail=f"Unknown sound falloff setting(s): {', '.join(sorted(unknown_fields))}.",
+        )
+
+    limits = {
+        "referenceDistanceTiles": (0.1, 128.0),
+        "rolloffFactor": (0.0, 1.0),
+        "maxDistanceTiles": (1.0, 512.0),
+    }
+    normalized: dict[str, float] = {}
+    for name, default in DEFAULT_SOUND_FALLOFF.items():
+        value = settings.get(name, default)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise HTTPException(
+                status_code=error_status,
+                detail=f"{name} must be a finite number.",
+            )
+        numeric_value = float(value)
+        minimum, maximum = limits[name]
+        if not math.isfinite(numeric_value) or not minimum <= numeric_value <= maximum:
+            raise HTTPException(
+                status_code=error_status,
+                detail=f"{name} must be between {minimum:g} and {maximum:g}.",
+            )
+        normalized[name] = numeric_value
+
+    if normalized["referenceDistanceTiles"] > normalized["maxDistanceTiles"]:
+        raise HTTPException(
+            status_code=error_status,
+            detail="Reference distance cannot exceed maximum distance.",
+        )
+    return normalized
+
+
+def read_sound_library_falloffs(path: Path) -> dict[str, dict[str, float]]:
+    payload = _read_sound_library_payload(path)
+    if payload is None:
+        return {}
+
+    falloffs = payload.get("falloffs", {})
+    if not isinstance(falloffs, dict):
+        raise HTTPException(status_code=500, detail="Invalid saved sound falloff configuration.")
+
+    result: dict[str, dict[str, float]] = {}
+    for asset_path, settings in falloffs.items():
+        if not isinstance(asset_path, str) or "\\" in asset_path or ":" in asset_path:
+            raise HTTPException(status_code=500, detail="Invalid sound falloff asset path.")
+        parts = asset_path.split("/")
+        if any(
+            not part
+            or part in {".", ".."}
+            or part.startswith(".") and part != "__generated__"
+            or not re.fullmatch(r"[a-zA-Z0-9_.-]+", part)
+            for part in parts
+        ) or PurePosixPath(asset_path).suffix.lower() not in SOUND_EVENT_EXTENSIONS:
+            raise HTTPException(status_code=500, detail="Invalid sound falloff asset path.")
+        result[PurePosixPath(asset_path).as_posix()] = normalize_sound_falloff_settings(
+            settings,
+            error_status=500,
+        )
+    return result
+
+
+def write_sound_library_assignments(
+    path: Path,
+    assignments: dict[str, str],
+    falloffs: dict[str, dict[str, float]] | None = None,
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as handle:
+        json.dump(
+            {"version": 2, "sounds": assignments, "falloffs": falloffs or {}},
+            handle,
+            indent=2,
+        )
+        handle.write("\n")
+
+
+def _safe_sound_file_path(sound_dir: Path, relative_path: str) -> Path | None:
+    if "\\" in relative_path or ":" in relative_path:
+        return None
+    pure_path = PurePosixPath(relative_path)
+    if pure_path.is_absolute() or any(
+        not part or part in {".", ".."} or part.startswith(".")
+        for part in pure_path.parts
+    ):
+        return None
+
+    sound_root = sound_dir.resolve()
+    candidate = sound_dir.joinpath(*pure_path.parts).resolve()
+    try:
+        candidate.relative_to(sound_root)
+    except ValueError:
+        return None
+    return candidate
+
+
+def resolve_browser_sound_source_path(
+    sound_dir: Path,
+    sound_event_path: str,
+    generated_sources: dict[str, str] | None = None,
+) -> str | None:
+    source_path = (generated_sources or {}).get(sound_event_path)
+    if source_path:
+        if PurePosixPath(source_path).suffix.lower() in SOUND_BROWSER_EXTENSIONS:
+            return source_path
+        return None
+
+    event_path = _safe_sound_file_path(sound_dir, sound_event_path)
+    if event_path is None or event_path.suffix.lower() != ".sound":
+        return None
+    try:
+        with event_path.open("r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except json.JSONDecodeError as error:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Invalid SoundEvent asset {sound_event_path}: {error}",
+        ) from error
+    except OSError as error:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Could not read SoundEvent asset {sound_event_path}: {error}",
+        ) from error
+
+    references = payload.get("Sounds", []) if isinstance(payload, dict) else []
+    if not isinstance(references, list):
+        return None
+
+    for reference in references:
+        if not isinstance(reference, str):
+            continue
+        resource_path = PurePosixPath(reference)
+        if (
+            len(resource_path.parts) < 3
+            or resource_path.parts[:2] != ("sounds", "pixelverse")
+        ):
+            continue
+        source_base = PurePosixPath(*resource_path.parts[2:]).with_suffix("")
+        if any(part in {"", ".", ".."} or part.startswith(".") for part in source_base.parts):
+            continue
+        for extension in (".wav", ".mp3", ".ogg", ".flac", ".opus"):
+            candidate_relative = source_base.with_suffix(extension).as_posix()
+            candidate = _safe_sound_file_path(sound_dir, candidate_relative)
+            if candidate is not None and candidate.is_file():
+                return candidate_relative
+    return None
+
+
+def normalize_sound_asset_path(sound_dir: Path, relative_path: str) -> str:
+    if "\\" in relative_path or ":" in relative_path:
+        raise HTTPException(status_code=400, detail="Invalid sound asset path.")
+    parts = relative_path.split("/")
+    if any(
+        not part
+        or part in {".", ".."}
+        or part.startswith(".") and part != "__generated__"
+        or not re.fullmatch(r"[a-zA-Z0-9_.-]+", part)
+        for part in parts
+    ):
+        raise HTTPException(status_code=400, detail="Invalid sound asset path.")
+
+    pure_path = PurePosixPath(relative_path)
+    if pure_path.suffix.lower() not in SOUND_ASSET_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="Unsupported sound asset type.")
+    asset_path = _safe_sound_file_path(sound_dir, relative_path)
+    if asset_path is None:
+        raise HTTPException(status_code=400, detail="Invalid sound asset path.")
+    if not asset_path.is_file():
+        raise HTTPException(status_code=404, detail="Sound asset not found.")
+    return pure_path.as_posix()
+
+
+def normalize_sound_library_falloffs(
+    falloffs: dict[str, dict[str, Any]],
+    sound_dir: Path,
+) -> dict[str, dict[str, float]]:
+    if not isinstance(falloffs, dict):
+        raise HTTPException(status_code=400, detail="Sound falloffs must be an object.")
+
+    normalized: dict[str, dict[str, float]] = {}
+    seen_paths: set[str] = set()
+    for raw_path, settings in falloffs.items():
+        if not isinstance(raw_path, str):
+            raise HTTPException(status_code=400, detail="Sound falloff asset paths must be strings.")
+        asset_path = normalize_sound_asset_path(sound_dir, raw_path.strip())
+        if PurePosixPath(asset_path).suffix.lower() not in SOUND_EVENT_EXTENSIONS:
+            raise HTTPException(status_code=400, detail="Falloff settings require a SoundEvent asset.")
+        folded_path = asset_path.casefold()
+        if folded_path in seen_paths:
+            raise HTTPException(status_code=400, detail=f"Duplicate sound falloff asset: {asset_path}")
+        seen_paths.add(folded_path)
+        normalized[asset_path] = normalize_sound_falloff_settings(settings)
+    return normalized
+
+
+def ensure_sound_event_wrappers(sound_dir: Path) -> dict[str, str]:
+    if not sound_dir.is_dir():
+        return {}
+
+    generated_sources: dict[str, str] = {}
+    for source_path in sorted(sound_dir.rglob("*")):
+        if not source_path.is_file() or source_path.suffix.lower() not in SOUND_SOURCE_EXTENSIONS:
+            continue
+
+        source_relative = PurePosixPath(source_path.relative_to(sound_dir).as_posix())
+        if "__generated__" in source_relative.parts:
+            continue
+
+        wrapper_name = f"{source_path.stem}_{source_path.suffix[1:]}.sound"
+        wrapper_relative = PurePosixPath("__generated__") / source_relative.parent / wrapper_name
+        wrapper_path = sound_dir.joinpath(*wrapper_relative.parts)
+        sound_reference = (
+            PurePosixPath("sounds/pixelverse")
+            / source_relative.with_suffix(".vsnd")
+        ).as_posix()
+        wrapper_payload = {
+            "UI": False,
+            "Volume": "1",
+            "Pitch": "1",
+            "Decibels": 70,
+            "SelectionMode": "Random",
+            "Sounds": [sound_reference],
+            "Occlusion": True,
+            "AirAbsorption": True,
+            "Transmission": True,
+            "OcclusionRadius": 64,
+            "DistanceAttenuation": True,
+            "Distance": 1500,
+            "Falloff": [
+                {"x": 0, "y": 1, "in": 0, "out": -1.8, "mode": "Mirrored"},
+                {"x": 0.05, "y": 0.22, "in": 3.5, "out": -3.5, "mode": "Mirrored"},
+                {"x": 0.2, "y": 0.04, "in": 0.16, "out": -0.16, "mode": "Mirrored"},
+                {"x": 1, "y": 0, "in": 0, "out": 0, "mode": "Mirrored"},
+            ],
+            "__references": [],
+            "__version": 1,
+        }
+        wrapper_text = json.dumps(wrapper_payload, indent=2) + "\n"
+        wrapper_path.parent.mkdir(parents=True, exist_ok=True)
+        if not wrapper_path.is_file() or wrapper_path.read_text(encoding="utf-8") != wrapper_text:
+            wrapper_path.write_text(wrapper_text, encoding="utf-8")
+        generated_sources[wrapper_relative.as_posix()] = source_relative.as_posix()
+
+    return generated_sources
 
 
 def sanitize_news_page(raw: Any, index: int) -> dict[str, Any] | None:
@@ -287,6 +698,10 @@ def compact_block_for_storage(block: dict[str, Any]) -> dict[str, Any]:
         "ANIM_FRAMES",
         "ANIM_FIRST_SECONDS",
         "TOUGHNESS",
+        "PLACE_SOUND_TYPE",
+        "BREAK_SOUND_TYPE",
+        "WORLD_LOCK_SOUND_TYPE",
+        "DOOR_SOUND_TYPE",
         "GEM_CHANCE",
         "GEM_AMOUNT",
         "GEM_AMOUNT_VAR",
@@ -320,6 +735,23 @@ def compact_block_for_storage(block: dict[str, Any]) -> dict[str, Any]:
         next_value = value
         if key == "ITEM_TYPE":
             continue
+        if key in SOUND_TYPE_FIELDS:
+            if key == "WORLD_LOCK_SOUND_TYPE" and block_type != "WORLD_LOCK":
+                continue
+            if key == "DOOR_SOUND_TYPE" and block_type not in {"DOOR_ENTERABLE", "DOOR_WALKABLE"}:
+                continue
+            if not isinstance(value, str):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{key} must be one of: {', '.join(SOUND_TYPE_FIELDS[key])}.",
+                )
+            normalized_sound_type = value.strip().lower().replace("-", "_").replace(" ", "_")
+            if normalized_sound_type not in SOUND_TYPE_FIELDS[key]:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Invalid {key}: {value!r}. Allowed values: {', '.join(SOUND_TYPE_FIELDS[key])}.",
+                )
+            next_value = normalized_sound_type
         if key in {"ITEM_ID", "ID"}:
             next_value = int(block_item_id)
 
@@ -1030,6 +1462,196 @@ def register_editor_routes(
             raise HTTPException(status_code=400, detail="News image must be under 8MB")
         (news_dir / safe_name).write_bytes(data)
         return {"ok": True, "src": f"/assets/news/{safe_name}"}
+
+    @app.get("/api/tools/sounds")
+    def get_sound_editor_data() -> dict[str, Any]:
+        sound_dir = public_dir / "assets" / "sounds"
+        config_path = public_dir / "data" / "sound-library.json"
+        sound_dir.mkdir(parents=True, exist_ok=True)
+        generated_sources = ensure_sound_event_wrappers(sound_dir)
+        assets = []
+        for asset in sorted(sound_dir.rglob("*")):
+            if not asset.is_file() or asset.suffix.lower() not in SOUND_ASSET_EXTENSIONS:
+                continue
+            relative_path = asset.relative_to(sound_dir).as_posix()
+            asset_data = {
+                "path": relative_path,
+                "extension": asset.suffix.lower(),
+                "assignable": asset.suffix.lower() in SOUND_EVENT_EXTENSIONS,
+            }
+            if relative_path in generated_sources:
+                asset_data["sourcePath"] = generated_sources[relative_path]
+            preview_source = resolve_browser_sound_source_path(
+                sound_dir,
+                relative_path,
+                generated_sources,
+            )
+            if preview_source is None and asset.suffix.lower() in SOUND_BROWSER_EXTENSIONS:
+                preview_source = relative_path
+            if preview_source:
+                asset_data["previewPath"] = (
+                    f"/assets/sounds/{quote(preview_source, safe='/')}"
+                )
+            assets.append(asset_data)
+        return {
+            "assets": assets,
+            "assignments": read_sound_library_assignments(config_path),
+            "falloffs": read_sound_library_falloffs(config_path),
+        }
+
+    @app.get("/api/sounds/library")
+    def get_public_sound_library() -> dict[str, Any]:
+        sound_dir = public_dir / "assets" / "sounds"
+        config_path = public_dir / "data" / "sound-library.json"
+        sound_dir.mkdir(parents=True, exist_ok=True)
+        generated_sources = ensure_sound_event_wrappers(sound_dir)
+        assignments = normalize_sound_library_assignments(
+            read_sound_library_assignments(config_path),
+            sound_dir,
+        )
+        asset_falloffs = read_sound_library_falloffs(config_path)
+        sounds = {}
+        falloffs = {}
+        for slot, event_path in assignments.items():
+            source_path = (
+                resolve_browser_sound_source_path(sound_dir, event_path, generated_sources)
+                if event_path
+                else None
+            )
+            sounds[slot] = (
+                f"/assets/sounds/{quote(source_path, safe='/')}"
+                if source_path
+                else ""
+            )
+            falloffs[slot] = dict(asset_falloffs.get(event_path, DEFAULT_SOUND_FALLOFF))
+        return {"sounds": sounds, "falloffs": falloffs}
+
+    @app.post("/api/tools/sounds/upload")
+    async def upload_sound_asset(file: UploadFile = File(...)) -> dict[str, Any]:
+        safe_name = sanitize_asset_filename(file.filename or "")
+        extension = Path(safe_name).suffix.lower()
+        if not safe_name or extension not in SOUND_ASSET_EXTENSIONS:
+            raise HTTPException(status_code=400, detail="Unsupported sound asset type.")
+
+        data = await file.read(64 * 1024 * 1024 + 1)
+        if not data:
+            raise HTTPException(status_code=400, detail="Uploaded sound asset is empty.")
+        if len(data) > 64 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="Sound assets must be under 64 MB.")
+
+        sound_dir = public_dir / "assets" / "sounds"
+        sound_dir.mkdir(parents=True, exist_ok=True)
+        sound_root = sound_dir.resolve()
+        output_path = (sound_dir / safe_name).resolve()
+        try:
+            output_path.relative_to(sound_root)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail="Invalid sound asset path.") from error
+        output_path.write_bytes(data)
+        generated_sources = ensure_sound_event_wrappers(sound_dir)
+        sound_event_path = next(
+            (path for path, source in generated_sources.items() if source == safe_name),
+            None,
+        )
+        return {
+            "ok": True,
+            "path": output_path.relative_to(sound_root).as_posix(),
+            "assignable": extension in SOUND_EVENT_EXTENSIONS or sound_event_path is not None,
+            "soundEventPath": sound_event_path,
+        }
+
+    @app.post("/api/tools/sounds/remove")
+    def remove_sound_asset(payload: RemoveSoundAssetBody) -> dict[str, Any]:
+        sound_dir = public_dir / "assets" / "sounds"
+        sound_dir.mkdir(parents=True, exist_ok=True)
+        relative_path = normalize_sound_asset_path(sound_dir, payload.assetPath.strip())
+        generated_sources = ensure_sound_event_wrappers(sound_dir)
+        deleted_paths = {relative_path}
+        if relative_path in generated_sources:
+            deleted_paths.add(generated_sources[relative_path])
+        deleted_paths.update(
+            wrapper_path
+            for wrapper_path, source_path in generated_sources.items()
+            if source_path.casefold() == relative_path.casefold()
+        )
+
+        config_path = public_dir / "data" / "sound-library.json"
+        assignments = read_sound_library_assignments(config_path)
+        falloffs = read_sound_library_falloffs(config_path)
+        for deleted_path in deleted_paths:
+            target = _safe_sound_file_path(sound_dir, deleted_path)
+            if target is not None and target.is_file():
+                target.unlink()
+
+        deleted_lookup = {path.casefold() for path in deleted_paths}
+        removed_slots = [
+            slot
+            for slot, event_path in assignments.items()
+            if event_path.casefold() in deleted_lookup
+        ]
+        for slot in removed_slots:
+            assignments[slot] = ""
+        falloffs = {
+            asset_path: settings
+            for asset_path, settings in falloffs.items()
+            if asset_path.casefold() not in deleted_lookup
+        }
+        write_sound_library_assignments(config_path, assignments, falloffs)
+        return {
+            "ok": True,
+            "deletedPaths": sorted(deleted_paths),
+            "removedSlots": removed_slots,
+            "assignments": assignments,
+            "falloffs": falloffs,
+        }
+
+    @app.post("/api/tools/sounds/save")
+    def save_sound_assignments(payload: SaveSoundLibraryBody) -> dict[str, Any]:
+        sound_dir = public_dir / "assets" / "sounds"
+        assignments = normalize_sound_library_assignments(payload.assignments, sound_dir)
+        config_path = public_dir / "data" / "sound-library.json"
+        current_falloffs = (
+            payload.falloffs
+            if payload.falloffs is not None
+            else read_sound_library_falloffs(config_path)
+        )
+        falloffs = normalize_sound_library_falloffs(current_falloffs, sound_dir)
+        write_sound_library_assignments(
+            config_path,
+            assignments,
+            falloffs,
+        )
+        return {"ok": True, "assignments": assignments, "falloffs": falloffs}
+
+    @app.post("/api/tools/sounds/sync")
+    def sync_sound_assets_to_sbox(
+        payload: SyncSoundAssetsBody | None = None,
+    ) -> dict[str, Any]:
+        script_path = public_dir.parent / "scripts" / "sync_sbox_assets.py"
+        if not script_path.is_file():
+            raise HTTPException(status_code=500, detail="The s&box asset sync script is missing.")
+
+        command = [sys.executable, str(script_path)]
+        for remove_path in payload.removePaths if payload else []:
+            command.extend(("--remove-sound-path", remove_path))
+        try:
+            result = subprocess.run(
+                command,
+                cwd=public_dir.parent,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise HTTPException(status_code=504, detail="s&box asset sync timed out.") from error
+        except OSError as error:
+            raise HTTPException(status_code=500, detail=f"Could not run s&box asset sync: {error}") from error
+
+        if result.returncode != 0:
+            detail = result.stderr.strip() or result.stdout.strip() or "s&box asset sync failed."
+            raise HTTPException(status_code=500, detail=detail)
+        return {"ok": True, "output": result.stdout.strip()}
 
     @app.post("/api/tools/atlases/upload")
     async def upload_regular_atlas(file: UploadFile = File(...)) -> dict[str, Any]:
