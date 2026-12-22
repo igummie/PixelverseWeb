@@ -1,3 +1,37 @@
+export function advanceHorizontalVelocity(
+  currentVelocity,
+  direction,
+  deltaSeconds,
+  maxSpeed,
+  acceleration,
+  deceleration,
+  steeringScale = 1,
+  keepMomentum = false,
+) {
+  let velocity = currentVelocity;
+  const accelerationStep = acceleration * steeringScale * deltaSeconds;
+  let accelerated = false;
+
+  if (direction > 0 && velocity < maxSpeed) {
+    velocity = Math.min(maxSpeed, velocity + accelerationStep);
+    accelerated = true;
+  } else if (direction < 0 && velocity > -maxSpeed) {
+    velocity = Math.max(-maxSpeed, velocity - accelerationStep);
+    accelerated = true;
+  }
+
+  if (!accelerated && !keepMomentum && velocity !== 0) {
+    const brakingStep = deceleration * deltaSeconds;
+    velocity = velocity > brakingStep
+      ? velocity - brakingStep
+      : velocity < -brakingStep
+        ? velocity + brakingStep
+        : 0;
+  }
+
+  return velocity;
+}
+
 export function createPhysicsController({ state, settings }) {
   const { EPSILON } = settings;
 

@@ -1,5 +1,6 @@
 import {
   BUILD_BREAK_ACTION_INTERVAL_MS,
+  BOUNCE_AIR_STEERING,
   CAMERA_EDGE_INSET,
   CAMERA_ZOOM_STEP,
   CHAT_BUBBLE_FADE_MS,
@@ -24,6 +25,8 @@ import {
   GEM_TILE_SIZE,
   GEM_VALUE_TO_FRAME,
   GRAVITY,
+  HORIZONTAL_ACCELERATION,
+  HORIZONTAL_DECELERATION,
   HORIZONTAL_SPEED,
   ITEM_DROP_MIN_SIZE_PX,
   ITEM_DROP_SCALE,
@@ -59,7 +62,7 @@ import { createPauseMenuController } from "./game/pause_menu.js";
 import { createInputController } from "./game/input_controller.js";
 import { createWorldDropsController } from "./game/world_drops.js";
 import { createDamageOverlayController } from "./game/damage_overlay.js";
-import { createPhysicsController } from "./game/physics.js";
+import { advanceHorizontalVelocity, createPhysicsController } from "./game/physics.js";
 import { createWorldRenderController } from "./game/world_render.js";
 import { state } from "./game/state.js";
 import * as utils from "./game/utils.js";
@@ -743,7 +746,7 @@ function clearActiveWorldRuntimeState() {
   state.maxHealth = 100;
   updateGemUi();
   updateHealthUi();
-  state.bounceVelocityX = 0;
+  state.bounceSlippery = false;
   state.inventorySeeds.clear();
   state.selectedItemId = -1;
   state.selectedItemType = "seed";
@@ -760,7 +763,7 @@ function clearActiveWorldRuntimeState() {
   state.players.clear();
   state.velocity.x = 0;
   state.velocity.y = 0;
-  state.bounceVelocityX = 0;
+  state.bounceSlippery = false;
   state.onGround = false;
   state.jumpQueued = false;
   state.flyEnabled = false;
@@ -2264,14 +2267,16 @@ function handleSocketMessage(msg) {
   }
 
   if (msg.type === "player_bounce") {
+    const blockType = String(msg.blockType || "").trim().toUpperCase();
     const velocityX = Number(msg.velocityX);
     const velocityY = Number(msg.velocityY);
-    if (Number.isFinite(velocityX)) {
-      state.bounceVelocityX = velocityX;
+    if (Number.isFinite(velocityX) && blockType !== "BOUNCE") {
+      state.velocity.x = velocityX;
     }
     if (Number.isFinite(velocityY)) {
       state.velocity.y = velocityY;
     }
+    state.bounceSlippery = blockType === "BOUNCE_ROUND";
     state.onGround = false;
     state.jumpQueued = false;
     return;
@@ -2320,7 +2325,7 @@ function handleSocketMessage(msg) {
     state.gems = Number(msg.gems || 0);
     state.health = Math.max(0, Number(msg.health ?? 100) || 0);
     state.maxHealth = Math.max(1, Number(msg.maxHealth ?? 100) || 100);
-    state.bounceVelocityX = 0;
+    state.bounceSlippery = false;
     // inventory slot limit from server (persisted per-user)
     state.inventorySlotLimit = Number(msg.inventorySlots || state.inventorySlotLimit || 20);
     // ensure debug input reflects new value
@@ -2348,7 +2353,7 @@ function handleSocketMessage(msg) {
         state.me.y = player.y;
         state.velocity.x = 0;
         state.velocity.y = 0;
-        state.bounceVelocityX = 0;
+        state.bounceSlippery = false;
         state.onGround = false;
         state.jumpQueued = false;
         state.lastUpdateAt = performance.now();
@@ -2403,6 +2408,7 @@ function handleSocketMessage(msg) {
         state.me.y = player.y;
         state.velocity.x = 0;
         state.velocity.y = 0;
+        state.bounceSlippery = false;
       }
     }
     state.tileDamage.clear();
@@ -2530,6 +2536,7 @@ function handleSocketMessage(msg) {
         state.me.y = Number(msg.y) || state.me.y;
         state.velocity.x = 0;
         state.velocity.y = 0;
+        state.bounceSlippery = false;
         state.onGround = false;
         state.jumpQueued = false;
 
@@ -3207,8 +3214,7 @@ function update() {
     if (state.keys.has("w") || state.keys.has("arrowup") || state.keys.has(" ")) moveY -= 1;
     if (state.keys.has("s") || state.keys.has("arrowdown")) moveY += 1;
 
-    state.velocity.x = moveX * HORIZONTAL_SPEED + state.bounceVelocityX;
-    state.bounceVelocityX *= Math.exp(-4 * deltaSeconds);
+    state.velocity.x = moveX * HORIZONTAL_SPEED;
     state.velocity.y = moveY * HORIZONTAL_SPEED;
     state.onGround = false;
     state.jumpQueued = false;
@@ -3233,8 +3239,19 @@ function update() {
     // reacts to true player movement (zero when blocked by collisions)
     state.velocity.x = (state.me.x - oldX) / Math.max(1e-6, deltaSeconds);
   } else {
-    state.velocity.x = moveX * HORIZONTAL_SPEED + state.bounceVelocityX;
-    state.bounceVelocityX *= Math.exp(-4 * deltaSeconds);
+    const bounceSlippery = state.bounceSlippery;
+    const steeringScale =
+      bounceSlippery && state.velocity.y <= 0 ? BOUNCE_AIR_STEERING : 1;
+    state.velocity.x = advanceHorizontalVelocity(
+      state.velocity.x,
+      moveX,
+      deltaSeconds,
+      HORIZONTAL_SPEED,
+      HORIZONTAL_ACCELERATION,
+      HORIZONTAL_DECELERATION,
+      steeringScale,
+      bounceSlippery,
+    );
 
     if (state.jumpQueued && state.onGround) {
       state.velocity.y = -JUMP_SPEED;
@@ -3254,6 +3271,9 @@ function update() {
     state.me.y = vertical.y;
     state.velocity.y = vertical.vy;
     state.onGround = vertical.onGround;
+    if (state.onGround) {
+      state.bounceSlippery = false;
+    }
     // update actual horizontal velocity based on resolved movement so parallax
     // reacts to true player movement (zero when blocked by collisions)
     state.velocity.x = (state.me.x - oldX) / Math.max(1e-6, deltaSeconds);

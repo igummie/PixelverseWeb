@@ -3373,6 +3373,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                             websocket,
                             {
                                 "type": "player_bounce",
+                                "blockType": hazard_contact.block_type,
                                 "velocityX": hazard_contact.velocity_x,
                                 "velocityY": hazard_contact.velocity_y,
                             },

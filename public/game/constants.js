@@ -1,5 +1,10 @@
 export const TILE_SIZE = 64;
 export const HORIZONTAL_SPEED = 7.5;
+// Growtopia's 1200 px/s², converted from 32 px per tile into tile units.
+export const HORIZONTAL_ACCELERATION = 37.5;
+export const HORIZONTAL_DECELERATION = 37.5;
+// Growtopia's reduced steering while rising after a round bounce.
+export const BOUNCE_AIR_STEERING = 0.15;
 export const GRAVITY = 28;
 export const JUMP_SPEED = 11;
 export const MAX_FALL_SPEED = 24;

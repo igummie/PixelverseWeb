@@ -44,7 +44,7 @@ export const state = {
   selectedItemId: -1,
   selectedItemType: "seed",
   velocity: { x: 0, y: 0 },
-  bounceVelocityX: 0,
+  bounceSlippery: false,
   collider: { width: 0.72, height: 0.92 },
   onGround: false,
   jumpQueued: false,
