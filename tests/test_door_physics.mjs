@@ -64,3 +64,23 @@ test("walkable-door setting grants passage to players without world access", () 
 
   assert.equal(physics.getCollisionKindAt(world, 0, 0), null);
 });
+
+test("horizontal collision sweeps across every tile crossed by a bounce impulse", () => {
+  const state = {
+    collider: { width: 0.72, height: 0.92 },
+    blockDefs: new Map([[1, { BLOCK_TYPE: "SOLID" }]]),
+  };
+  const physics = createPhysicsController({
+    state,
+    settings: { EPSILON: 0.0001 },
+  });
+  const world = {
+    width: 6,
+    height: 2,
+    foreground: [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    background: new Array(12).fill(0),
+  };
+
+  assert.equal(physics.resolveHorizontal(world, 0, 0, 3), 2 - state.collider.width);
+  assert.equal(physics.resolveHorizontal(world, 4, 0, 0), 3);
+});

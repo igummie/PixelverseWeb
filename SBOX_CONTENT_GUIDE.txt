@@ -50,6 +50,8 @@ those settings for both clients.
 The normal server startup sync also includes the sound assets and assignments.
 Block place/break categories are selected per block in the web Atlas Editor;
 world-lock and door categories are available for their matching block types.
+The Sound Editor also has slots for tree planting, growing-tree punches, tree
+harvesting, item pickups, and gem collection.
 
 After syncing, reload the s&box game or re-authenticate so it fetches the latest
 definitions and atlas textures.

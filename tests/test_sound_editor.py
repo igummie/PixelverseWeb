@@ -61,6 +61,42 @@ class SoundEditorAssignmentTests(unittest.TestCase):
 
         self.assertEqual(set(payload["sounds"]), set(SOUND_LIBRARY_SLOTS))
         self.assertTrue(all(isinstance(value, str) for value in payload["sounds"].values()))
+        self.assertTrue(
+            {
+                "TreePlantSound",
+                "TreePunchSound",
+                "TreeHarvestSound",
+                "ItemPickupSound",
+                "GemCollectSound",
+                "DeathSound",
+                "HurtBurnSound",
+                "HurtMagicSound",
+                "DeathStingSound",
+                "DeathExplosionSound",
+                "BounceBoingSound",
+                "BounceSpringSound",
+            }.issubset(payload["sounds"])
+        )
+
+    def test_gameplay_sound_slots_are_available_in_the_editor(self) -> None:
+        editor_path = Path(__file__).resolve().parents[1] / "public" / "sound-editor.html"
+        editor_markup = editor_path.read_text(encoding="utf-8")
+        for slot in (
+            "TreePlantSound",
+            "TreePunchSound",
+            "TreeHarvestSound",
+            "ItemPickupSound",
+            "GemCollectSound",
+            "DeathSound",
+            "HurtBurnSound",
+            "HurtMagicSound",
+            "DeathStingSound",
+            "DeathExplosionSound",
+            "BounceBoingSound",
+            "BounceSpringSound",
+        ):
+            with self.subTest(slot=slot):
+                self.assertIn(f'key: "{slot}"', editor_markup)
 
     def test_validates_sound_event_paths_and_allows_unassigned_slots(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -72,12 +108,14 @@ class SoundEditorAssignmentTests(unittest.TestCase):
             assignments = normalize_sound_library_assignments(
                 {
                     "DoorPortal": "portal.sound",
+                    "HurtBurnSound": "portal.sound",
                     "JoinWorldSound": "",
                 },
                 sound_dir,
             )
 
         self.assertEqual(assignments["DoorPortal"], "portal.sound")
+        self.assertEqual(assignments["HurtBurnSound"], "portal.sound")
         self.assertEqual(assignments["JoinWorldSound"], "")
         self.assertEqual(len(assignments), len(SOUND_LIBRARY_SLOTS))
 

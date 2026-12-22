@@ -1,19 +1,20 @@
 {
-  "version": 1,
+  "version": 2,
   "sounds": {
     "JoinWorldSound": "__generated__/WAAAAAAAAAAAAH_wav.sound",
     "LeaveWorldSound": "",
-    "BlockPunchGeneric": "",
+    "DeathSound": "",
+    "BlockPunchGeneric": "__generated__/AAHHH_wav.sound",
     "BlockPunchSandy": "",
     "BlockPunchHard": "",
     "BlockPunchSuperHard": "",
     "BlockPunchMetal": "",
-    "BlockPlaceGeneric": "",
+    "BlockPlaceGeneric": "__generated__/AAHHH_wav.sound",
     "BlockPlaceSandy": "",
     "BlockPlaceHard": "",
     "BlockPlaceSuperHard": "",
     "BlockPlaceMetal": "",
-    "BlockBreakGeneric": "",
+    "BlockBreakGeneric": "__generated__/WAAAAAAAAAAAAH_wav.sound",
     "BlockBreakSandy": "",
     "BlockBreakHard": "",
     "BlockBreakSuperHard": "",
@@ -23,6 +24,29 @@
     "WorldLockCrystal": "",
     "DoorGeneric": "",
     "DoorPortal": "",
-    "DoorSpring": ""
+    "DoorSpring": "",
+    "HurtBurnSound": "",
+    "HurtMagicSound": "",
+    "DeathStingSound": "",
+    "DeathExplosionSound": "",
+    "BounceBoingSound": "",
+    "BounceSpringSound": "",
+    "TreePlantSound": "",
+    "TreePunchSound": "",
+    "TreeHarvestSound": "",
+    "ItemPickupSound": "",
+    "GemCollectSound": ""
+  },
+  "falloffs": {
+    "__generated__/AAHHH_wav.sound": {
+      "referenceDistanceTiles": 1.0,
+      "rolloffFactor": 0.25,
+      "maxDistanceTiles": 128.0
+    },
+    "__generated__/WAAAAAAAAAAAAH_wav.sound": {
+      "referenceDistanceTiles": 1.0,
+      "rolloffFactor": 0.25,
+      "maxDistanceTiles": 128.0
+    }
   }
 }

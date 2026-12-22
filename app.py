@@ -75,6 +75,14 @@ from modules.player_data import (
 )
 from modules.ws_runtime import broadcast_to_world, leave_world, ws_send
 from modules.ws_player_actions import respawn_player_to_door
+from modules.player_hazards import (
+    PLAYER_MAX_HEALTH,
+    apply_player_hazard_damage,
+    find_player_hazard_contact,
+    initialize_player_health,
+    regenerate_player_health,
+    should_trigger_player_bounce,
+)
 from modules.worldgen import generate_world_layers
 from modules import world_utils
 from modules import events
@@ -2552,6 +2560,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     "noclip_enabled": False,
                     "ws": websocket,
                 }
+                initialize_player_health(world["players"][client_id], time.monotonic())
                 update_world_player_roles(world)
 
                 # notify other clients already in the world that a new player has joined
@@ -2615,6 +2624,8 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                         "gems": int(world["players"][client_id].get("gems", 0)),
                         "inventory": inventory_to_client_payload(world["players"][client_id].get("inventory", {})),
                         "inventorySlots": int(world["players"][client_id].get("inventory_slots", persisted_slots)),
+                        "health": world["players"][client_id]["health"],
+                        "maxHealth": PLAYER_MAX_HEALTH,
                         "news": news_payload,
                     },
                 )
@@ -2939,6 +2950,17 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                 )
                 if not did_respawn:
                     continue
+                player = world["players"].get(client_id)
+                if player is not None:
+                    initialize_player_health(player, time.monotonic())
+                    await ws_send(
+                        websocket,
+                        {
+                            "type": "player_health",
+                            "health": PLAYER_MAX_HEALTH,
+                            "maxHealth": PLAYER_MAX_HEALTH,
+                        },
+                    )
                 continue
 
             if msg_type == "player_move":
@@ -2991,8 +3013,110 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                         },
                     )
 
+                now_monotonic = time.monotonic()
+                health_changed = regenerate_player_health(player, now_monotonic)
+                player_died = False
+                hazard_triggered = False
+                hazard_contact = find_player_hazard_contact(
+                    world,
+                    BLOCKS_BY_ID,
+                    previous_x,
+                    previous_y,
+                    x,
+                    y,
+                    can_pass_world_doors=can_manage_world_lock(world, player),
+                    noclip_enabled=bool(player.get("noclip_enabled", False)),
+                )
+                if (
+                    hazard_contact is not None
+                    and hazard_contact.block_type in {"DEATH", "HURT", "BURN"}
+                    and hazard_contact.damage > 0
+                ):
+                    if apply_player_hazard_damage(
+                        player,
+                        hazard_contact.damage,
+                        now_monotonic,
+                    ):
+                        health_changed = True
+                        hazard_triggered = True
+                        player_died = float(player.get("health", PLAYER_MAX_HEALTH)) <= 0
+
+                if hazard_contact is not None and (
+                    hazard_contact.velocity_x != 0 or hazard_contact.velocity_y != 0
+                ):
+                    if should_trigger_player_bounce(player, now_monotonic):
+                        await ws_send(
+                            websocket,
+                            {
+                                "type": "player_bounce",
+                                "velocityX": hazard_contact.velocity_x,
+                                "velocityY": hazard_contact.velocity_y,
+                            },
+                        )
+                        hazard_triggered = True
+
+                if hazard_triggered and hazard_contact is not None:
+                    await broadcast_to_world(
+                        world,
+                        {
+                            "type": "block_triggered",
+                            "blockType": hazard_contact.block_type,
+                            "soundType": hazard_contact.sound_type,
+                            "x": hazard_contact.tile_x,
+                            "y": hazard_contact.tile_y,
+                        },
+                    )
+
+                if health_changed:
+                    await ws_send(
+                        websocket,
+                        {
+                            "type": "player_health",
+                            "health": round(float(player.get("health", PLAYER_MAX_HEALTH)), 2),
+                            "maxHealth": PLAYER_MAX_HEALTH,
+                        },
+                    )
+
+                if float(player.get("health", PLAYER_MAX_HEALTH)) <= 0:
+                    if player_died:
+                        await broadcast_to_world(
+                            world,
+                            {
+                                "type": "player_died",
+                                "id": client_id,
+                                "x": float(player.get("x", x)),
+                                "y": float(player.get("y", y)),
+                            },
+                        )
+                    did_respawn = await respawn_player_to_door(
+                        world=world,
+                        player_id=client_id,
+                        get_spawn_from_door=get_spawn_from_door,
+                        broadcast_to_world=broadcast_to_world,
+                    )
+                    if did_respawn:
+                        initialize_player_health(player, time.monotonic())
+                        await ws_send(
+                            websocket,
+                            {
+                                "type": "player_health",
+                                "health": PLAYER_MAX_HEALTH,
+                                "maxHealth": PLAYER_MAX_HEALTH,
+                            },
+                        )
+                    continue
+
                 collected_ids, collected_total = collect_gems_for_player(world, player)
                 if collected_total > 0:
+                    await broadcast_to_world(
+                        world,
+                        {
+                            "type": "gem_collected",
+                            "collectorId": client_id,
+                            "x": int(float(player.get("x", x)) + PLAYER_COLLIDER_WIDTH / 2),
+                            "y": int(float(player.get("y", y)) + PLAYER_COLLIDER_HEIGHT / 2),
+                        },
+                    )
                     player["gems"] = int(player.get("gems", 0)) + collected_total
                     if isinstance(client.get("user_id"), int) and int(client.get("user_id", 0)) > 0:
                         await asyncio.to_thread(set_user_gems, int(client["user_id"]), int(player["gems"]))
@@ -3038,6 +3162,15 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                         player["_last_inventory_full_alert"] = now
                         await ws_send(websocket, {"type": "system_message", "message": "Inventory full"})
                 if collected_item_drop_ids:
+                    await broadcast_to_world(
+                        world,
+                        {
+                            "type": "item_collected",
+                            "collectorId": client_id,
+                            "x": int(float(player.get("x", x)) + PLAYER_COLLIDER_WIDTH / 2),
+                            "y": int(float(player.get("y", y)) + PLAYER_COLLIDER_HEIGHT / 2),
+                        },
+                    )
                     await schedule_world_save(world["name"])
                     item_counts: dict[tuple[str, int], int] = {}
                     for entry in collected_items:
@@ -3416,6 +3549,15 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                         seed_def = get_item_definition(int(existing_tree.get("seed_id", -1)), "seed")
                         toughness = get_tree_toughness(seed_def)
                         current_hits = int(existing_tree.get("hits", 0)) + 1
+                        await broadcast_to_world(
+                            world,
+                            {
+                                "type": "tree_punched",
+                                "id": str(existing_tree.get("id", "")),
+                                "x": int(existing_tree.get("x", x)),
+                                "y": int(existing_tree.get("y", y)),
+                            },
+                        )
 
                         if current_hits >= toughness:
                             remove_planted_tree_at(world, x, y)
@@ -3549,6 +3691,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                                 "id": str(removed_tree.get("id", "")),
                                 "x": int(removed_tree.get("x", x)),
                                 "y": int(removed_tree.get("y", y)),
+                                "harvested": True,
                             },
                         )
                         continue
@@ -3982,6 +4125,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                                     for rolled in spliced_ready_drops
                                 ],
                             },
+                            "playPlantSound": False,
                             "serverTimeMs": int(time.time() * 1000),
                         },
                     )
@@ -4058,6 +4202,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                                 for rolled in get_or_roll_tree_harvest_drops(planted_tree)
                             ],
                         },
+                        "playPlantSound": True,
                         "serverTimeMs": int(time.time() * 1000),
                     },
                 )

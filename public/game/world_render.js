@@ -158,6 +158,20 @@ export function createWorldRenderController({ state, settings, callbacks }) {
     if (typeof getRegularTextureRect === "function") {
       tex = getRegularTextureRect(block, tileX, tileY, performance.now());
     }
+    const tileIndex = state.world ? tileY * state.world.width + tileX : -1;
+    const triggeredUntil = layer === "foreground" && tileIndex >= 0
+      ? state.triggeredBlockTiles?.get(tileIndex)
+      : null;
+    const blockType = String(block.BLOCK_TYPE || "").trim().toUpperCase();
+    const triggeredTexture = triggeredUntil > performance.now() &&
+        (blockType === "BOUNCE" || blockType === "BOUNCE_ROUND")
+      ? block.TRIGGERED_ATLAS_TEXTURE
+      : null;
+    if (triggeredTexture &&
+        Number.isFinite(triggeredTexture.x) && Number.isFinite(triggeredTexture.y) &&
+        Number.isFinite(triggeredTexture.w) && Number.isFinite(triggeredTexture.h)) {
+      tex = triggeredTexture;
+    }
     if (!tex) {
       tex = getAnimatedRegularTextureRect(block, performance.now()) || block.ATLAS_TEXTURE;
     }
@@ -311,6 +325,21 @@ export function createWorldRenderController({ state, settings, callbacks }) {
     }
   }
 
+  function expireTriggeredBlockTextures(now) {
+    if (!(state.triggeredBlockTiles instanceof Map) || state.triggeredBlockTiles.size === 0) {
+      return;
+    }
+
+    for (const [index, expiresAt] of state.triggeredBlockTiles) {
+      if (expiresAt <= now) {
+        state.triggeredBlockTiles.delete(index);
+        const tileX = index % state.world.width;
+        const tileY = Math.floor(index / state.world.width);
+        updateWorldRenderTile(tileX, tileY);
+      }
+    }
+  }
+
   function drawWorldViewport(targetContext, cameraX, cameraY, viewportWidth, viewportHeight, zoom) {
     if (!state.world || !(zoom > 0) || !(viewportWidth > 0) || !(viewportHeight > 0)) {
       return;
@@ -326,6 +355,8 @@ export function createWorldRenderController({ state, settings, callbacks }) {
     if (viewRight <= viewLeft || viewBottom <= viewTop) {
       return;
     }
+
+    expireTriggeredBlockTextures(performance.now());
 
     const startChunkX = Math.floor(viewLeft / chunkSizePixels);
     const startChunkY = Math.floor(viewTop / chunkSizePixels);

@@ -4,6 +4,8 @@ export function createHudController({ state, screens, canvas, ctx, elements, set
   const {
     zoomLevel,
     gemCount,
+    healthText,
+    healthFill,
     debugOverlay,
     debugInfo,
     debugGridToggle,
@@ -34,6 +36,19 @@ export function createHudController({ state, screens, canvas, ctx, elements, set
       return;
     }
     gemCount.textContent = `Gems: ${Math.max(0, Math.floor(Number(state.gems) || 0))}`;
+  }
+
+  function updateHealthUi() {
+    const maxHealth = Math.max(1, Number(state.maxHealth) || 100);
+    const health = Math.max(0, Math.min(maxHealth, Number(state.health) || 0));
+    const ratio = health / maxHealth;
+    if (healthText) {
+      healthText.textContent = `${Math.ceil(health)}/${Math.ceil(maxHealth)}`;
+    }
+    if (healthFill) {
+      healthFill.style.width = `${ratio * 100}%`;
+      healthFill.classList.toggle("low", ratio <= 0.25);
+    }
   }
 
   function updateZoomUi() {
@@ -296,6 +311,7 @@ export function createHudController({ state, screens, canvas, ctx, elements, set
   return {
     updateZoomUi,
     updateGemUi,
+    updateHealthUi,
     updateDebugUi,
     updateCreativeHud,
     updateDebugInfo,

@@ -300,6 +300,50 @@
         pointer-events: none;
       }
 
+      .healthHud {
+        position: fixed;
+        top: 14px;
+        left: 14px;
+        width: min(220px, calc(100vw - 28px));
+        padding: 9px 11px;
+        box-sizing: border-box;
+        color: #f8fafc;
+        background: rgba(17, 24, 39, 0.88);
+        border: 1px solid rgba(148, 163, 184, 0.55);
+        border-radius: 7px;
+        box-shadow: 0 3px 12px rgba(0, 0, 0, 0.28);
+      }
+
+      .healthHudLabel {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 6px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+      }
+
+      .healthBar {
+        height: 9px;
+        overflow: hidden;
+        background: rgba(15, 23, 42, 0.9);
+        border: 1px solid rgba(203, 213, 225, 0.35);
+        border-radius: 999px;
+      }
+
+      .healthFill {
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(90deg, #22c55e, #84cc16);
+        border-radius: inherit;
+        transition: width 120ms linear, background-color 180ms ease;
+      }
+
+      .healthFill.low {
+        background: linear-gradient(90deg, #dc2626, #f97316);
+      }
+
       .gemHud {
         position: fixed;
         top: 30vh;

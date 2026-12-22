@@ -43,13 +43,26 @@ def _extract_number(value: Any, default: float = 0.0) -> float:
         return float(default)
 
 
+def _is_finite_numeric(value: Any) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+
 ALLOWED_ITEM_TYPES = {"seed", "block", "furniture", "clothes"}
 BLOCK_SOUND_TYPES = ("generic", "sandy", "hard", "super_hard", "metal")
 WORLD_LOCK_SOUND_TYPES = ("generic", "heavy", "crystal")
 DOOR_SOUND_TYPES = ("generic", "portal", "spring")
+HURT_SOUND_TYPES = ("burn", "magic")
+DEATH_SOUND_TYPES = ("sting", "explosion")
+BOUNCE_SOUND_TYPES = ("boing", "spring")
 SOUND_LIBRARY_SLOTS = (
     "JoinWorldSound",
     "LeaveWorldSound",
+    "DeathSound",
     "BlockPunchGeneric",
     "BlockPunchSandy",
     "BlockPunchHard",
@@ -71,6 +84,17 @@ SOUND_LIBRARY_SLOTS = (
     "DoorGeneric",
     "DoorPortal",
     "DoorSpring",
+    "HurtBurnSound",
+    "HurtMagicSound",
+    "DeathStingSound",
+    "DeathExplosionSound",
+    "BounceBoingSound",
+    "BounceSpringSound",
+    "TreePlantSound",
+    "TreePunchSound",
+    "TreeHarvestSound",
+    "ItemPickupSound",
+    "GemCollectSound",
 )
 DEFAULT_SOUND_FALLOFF = {
     "referenceDistanceTiles": 1.0,
@@ -95,6 +119,9 @@ SOUND_TYPE_FIELDS = {
     "BREAK_SOUND_TYPE": BLOCK_SOUND_TYPES,
     "WORLD_LOCK_SOUND_TYPE": WORLD_LOCK_SOUND_TYPES,
     "DOOR_SOUND_TYPE": DOOR_SOUND_TYPES,
+    "HURT_SOUND_TYPE": HURT_SOUND_TYPES,
+    "DEATH_SOUND_TYPE": DEATH_SOUND_TYPES,
+    "BOUNCE_SOUND_TYPE": BOUNCE_SOUND_TYPES,
 }
 
 
@@ -695,13 +722,20 @@ def compact_block_for_storage(block: dict[str, Any]) -> dict[str, Any]:
         "ATLAS_TEXTURE",
         "ATLAS_TEXTURE_VARIANTS",
         "OCCUPIED_ATLAS_TEXTURE",
+        "TRIGGERED_ATLAS_TEXTURE",
         "ANIM_FRAMES",
         "ANIM_FIRST_SECONDS",
         "TOUGHNESS",
+        "DAMAGE",
+        "BURN_DAMAGE",
+        "BOUNCE_STRENGTH",
         "PLACE_SOUND_TYPE",
         "BREAK_SOUND_TYPE",
         "WORLD_LOCK_SOUND_TYPE",
         "DOOR_SOUND_TYPE",
+        "HURT_SOUND_TYPE",
+        "DEATH_SOUND_TYPE",
+        "BOUNCE_SOUND_TYPE",
         "GEM_CHANCE",
         "GEM_AMOUNT",
         "GEM_AMOUNT_VAR",
@@ -735,10 +769,54 @@ def compact_block_for_storage(block: dict[str, Any]) -> dict[str, Any]:
         next_value = value
         if key == "ITEM_TYPE":
             continue
+        if key == "DAMAGE":
+            if block_type != "HURT":
+                continue
+            if (
+                not _is_finite_numeric(value)
+                or int(value) != value
+                or not 1 <= value <= 100
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="DAMAGE must be a whole number from 1 to 100.",
+                )
+            next_value = int(value)
+        if key == "BURN_DAMAGE":
+            if block_type != "BURN":
+                continue
+            if (
+                not _is_finite_numeric(value)
+                or int(value) != value
+                or not 1 <= value <= 100
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="BURN_DAMAGE must be a whole number from 1 to 100.",
+                )
+            next_value = int(value)
+        if key == "BOUNCE_STRENGTH":
+            if block_type not in {"BOUNCE", "BOUNCE_ROUND", "HURT", "BURN"}:
+                continue
+            if (
+                not _is_finite_numeric(value)
+                or not 0 <= value <= 100
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="BOUNCE_STRENGTH must be a number from 0 to 100.",
+                )
+            next_value = float(value)
         if key in SOUND_TYPE_FIELDS:
             if key == "WORLD_LOCK_SOUND_TYPE" and block_type != "WORLD_LOCK":
                 continue
             if key == "DOOR_SOUND_TYPE" and block_type not in {"DOOR_ENTERABLE", "DOOR_WALKABLE"}:
+                continue
+            if key == "HURT_SOUND_TYPE" and block_type not in {"HURT", "BURN"}:
+                continue
+            if key == "DEATH_SOUND_TYPE" and block_type != "DEATH":
+                continue
+            if key == "BOUNCE_SOUND_TYPE" and block_type not in {"BOUNCE", "BOUNCE_ROUND"}:
                 continue
             if not isinstance(value, str):
                 raise HTTPException(
@@ -774,6 +852,12 @@ def compact_block_for_storage(block: dict[str, Any]) -> dict[str, Any]:
             if block_type != "DOOR_WALKABLE" or occupied_texture is None:
                 continue
             next_value = occupied_texture
+
+        if key == "TRIGGERED_ATLAS_TEXTURE":
+            triggered_texture = normalize_atlas_texture_rect(value)
+            if block_type not in {"BOUNCE", "BOUNCE_ROUND"} or triggered_texture is None:
+                continue
+            next_value = triggered_texture
 
         # Texture47 blocks derive tile data from mask config, so explicit atlas
         # rect (or any regular atlas variants) is redundant and therefore

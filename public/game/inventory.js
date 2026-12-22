@@ -40,7 +40,6 @@ export function createInventoryController({
     if (!Number.isFinite(numeric) || numeric < 0) {
       state.selectedItemId = -1;
       state.selectedItemType = "seed";
-      state.selectedMissingSinceMs = 0;
       if (itemSelectHud) {
         itemSelectHud.value = "";
       }
@@ -50,7 +49,6 @@ export function createInventoryController({
 
     state.selectedItemId = Math.floor(numeric);
     state.selectedItemType = normalizedType;
-    state.selectedMissingSinceMs = 0;
     if (itemSelectHud) {
       itemSelectHud.value = normalizedType === "seed" ? String(state.selectedItemId) : "";
     }
@@ -59,29 +57,11 @@ export function createInventoryController({
 
   function ensureSelectedItemStillValid() {
     if (state.selectedItemId < 0) {
-      state.selectedMissingSinceMs = 0;
-      return;
-    }
-
-    // blocks are not tracked in the inventory map
-    if (String(state.selectedItemType || "").toLowerCase() === "block") {
-      state.selectedMissingSinceMs = 0;
       return;
     }
 
     const selectedKey = getSelectedInventoryKey();
     if (selectedKey && Number(state.inventorySeeds.get(selectedKey) || 0) > 0) {
-      state.selectedMissingSinceMs = 0;
-      return;
-    }
-
-    const now = Date.now();
-    if (!state.selectedMissingSinceMs) {
-      state.selectedMissingSinceMs = now;
-      return;
-    }
-
-    if (now - state.selectedMissingSinceMs < 450) {
       return;
     }
 

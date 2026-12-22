@@ -34,12 +34,53 @@ class BlockSoundTypeTests(unittest.TestCase):
         self.assertEqual(lock["WORLD_LOCK_SOUND_TYPE"], "heavy")
         self.assertEqual(door["DOOR_SOUND_TYPE"], "spring")
 
+    def test_hazard_trigger_sound_types_are_normalized_and_type_specific(self) -> None:
+        hurt = compact_block_for_storage({
+            "ID": 71,
+            "BLOCK_TYPE": "HURT",
+            "HURT_SOUND_TYPE": "Magic",
+        })
+        death = compact_block_for_storage({
+            "ID": 72,
+            "BLOCK_TYPE": "DEATH",
+            "DEATH_SOUND_TYPE": "Explosion",
+        })
+        bounce = compact_block_for_storage({
+            "ID": 73,
+            "BLOCK_TYPE": "BOUNCE_ROUND",
+            "BOUNCE_SOUND_TYPE": "Spring",
+        })
+        solid = compact_block_for_storage({
+            "ID": 3,
+            "BLOCK_TYPE": "SOLID",
+            "HURT_SOUND_TYPE": "magic",
+            "DEATH_SOUND_TYPE": "sting",
+            "BOUNCE_SOUND_TYPE": "boing",
+        })
+
+        self.assertEqual(hurt["HURT_SOUND_TYPE"], "magic")
+        self.assertEqual(death["DEATH_SOUND_TYPE"], "explosion")
+        self.assertEqual(bounce["BOUNCE_SOUND_TYPE"], "spring")
+        self.assertNotIn("HURT_SOUND_TYPE", solid)
+        self.assertNotIn("DEATH_SOUND_TYPE", solid)
+        self.assertNotIn("BOUNCE_SOUND_TYPE", solid)
+
     def test_invalid_sound_type_is_rejected(self) -> None:
         with self.assertRaises(HTTPException) as error:
             compact_block_for_storage({
                 "ID": 3,
                 "BLOCK_TYPE": "SOLID",
                 "BREAK_SOUND_TYPE": "glass",
+            })
+
+        self.assertEqual(error.exception.status_code, 400)
+
+    def test_invalid_hazard_trigger_sound_type_is_rejected(self) -> None:
+        with self.assertRaises(HTTPException) as error:
+            compact_block_for_storage({
+                "ID": 71,
+                "BLOCK_TYPE": "HURT",
+                "HURT_SOUND_TYPE": "steam",
             })
 
         self.assertEqual(error.exception.status_code, 400)

@@ -113,3 +113,87 @@ test("occupied walkable doors use their configured alternate atlas texture", () 
     }
   }
 });
+
+test("triggered bounce blocks replace their base texture only during activation", () => {
+  const originalDocument = globalThis.document;
+  const atlasDraws = [];
+  globalThis.document = {
+    createElement() {
+      return {
+        getContext() {
+          return {
+            drawImage: (...args) => atlasDraws.push(args),
+            imageSmoothingEnabled: false,
+          };
+        },
+      };
+    },
+  };
+
+  try {
+    const atlasImage = {};
+    const state = {
+      world: { width: 1, height: 1, foreground: [73], background: [0] },
+      blockDefs: new Map([[
+        73,
+        {
+          BLOCK_TYPE: "BOUNCE",
+          ATLAS_ID: "hazards",
+          ATLAS_TEXTURE: { x: 64, y: 0, w: 32, h: 32 },
+          TRIGGERED_ATLAS_TEXTURE: { x: 64, y: 32, w: 32, h: 32 },
+        },
+      ]]),
+      atlases: new Map([["hazards", { image: atlasImage }]]),
+      texture47: new Map(),
+      collider: { width: 0.72, height: 0.92 },
+      players: new Map(),
+      triggeredBlockTiles: new Map([[0, performance.now() + 1000]]),
+    };
+    const renderer = createWorldRenderController({
+      state,
+      settings: { TILE_SIZE: 16, TEXTURE47_COLS: 8 },
+      callbacks: {
+        getAnimatedRegularTextureRect: () => null,
+        getRegularTextureRect: () => null,
+      },
+    });
+
+    renderer.drawWorldViewport(
+      { drawImage() {} },
+      0,
+      0,
+      16,
+      16,
+      1,
+    );
+    assert.equal(
+      atlasDraws.some(([image, x, y]) => image === atlasImage && x === 64 && y === 32),
+      true,
+    );
+    assert.equal(
+      atlasDraws.some(([image, x, y]) => image === atlasImage && x === 64 && y === 0),
+      false,
+    );
+
+    state.triggeredBlockTiles.set(0, performance.now() - 1);
+    renderer.drawWorldViewport(
+      { drawImage() {} },
+      0,
+      0,
+      16,
+      16,
+      1,
+    );
+    assert.equal(
+      atlasDraws.some(([image, x, y]) => image === atlasImage && x === 64 && y === 0),
+      true,
+    );
+    assert.equal(state.triggeredBlockTiles.size, 0);
+  } finally {
+    if (originalDocument === undefined) {
+      delete globalThis.document;
+    } else {
+      globalThis.document = originalDocument;
+    }
+  }
+});

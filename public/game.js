@@ -107,6 +107,8 @@ const mainError = document.getElementById("mainError");
 
 const gameStatus = document.getElementById("gameStatus");
 const gemCount = document.getElementById("gemCount");
+const healthText = document.getElementById("healthText");
+const healthFill = document.getElementById("healthFill");
 const blockSelect = null;
 const itemSelectHud = null;
 const blockTypeInfo = null;
@@ -485,6 +487,8 @@ const hud = createHudController({
   elements: {
     zoomLevel,
     gemCount,
+    healthText,
+    healthFill,
     debugOverlay,
     debugInfo,
     debugGridToggle,
@@ -590,6 +594,10 @@ function updateZoomUi() {
 
 function updateGemUi() {
   hud.updateGemUi();
+}
+
+function updateHealthUi() {
+  hud.updateHealthUi();
 }
 
 function updateDebugUi() {
@@ -714,7 +722,11 @@ function clearActiveWorldRuntimeState() {
   // canvas stale and resulting in a blank world on re-enter.
   // state.worldRender = null;
   state.gems = 0;
+  state.health = 100;
+  state.maxHealth = 100;
   updateGemUi();
+  updateHealthUi();
+  state.bounceVelocityX = 0;
   state.inventorySeeds.clear();
   state.selectedItemId = -1;
   state.selectedItemType = "seed";
@@ -727,9 +739,11 @@ function clearActiveWorldRuntimeState() {
   state.doorLabelHintAnchor = null;
   state.doorLabelHintTile = "";
   state.tileDamage.clear();
+  state.triggeredBlockTiles.clear();
   state.players.clear();
   state.velocity.x = 0;
   state.velocity.y = 0;
+  state.bounceVelocityX = 0;
   state.onGround = false;
   state.jumpQueued = false;
   state.flyEnabled = false;
@@ -1961,6 +1975,74 @@ function handleSocketMessage(msg) {
     return;
   }
 
+  if (msg.type === "player_health") {
+    const health = Number(msg.health);
+    const maxHealth = Number(msg.maxHealth);
+    if (Number.isFinite(health) && Number.isFinite(maxHealth) && maxHealth > 0) {
+      state.health = Math.max(0, Math.min(maxHealth, health));
+      state.maxHealth = maxHealth;
+      updateHealthUi();
+    }
+    return;
+  }
+
+  if (msg.type === "player_died") {
+    playGameSound("DeathSound", msg.x, msg.y);
+    return;
+  }
+
+  if (msg.type === "block_triggered") {
+    const blockType = String(msg.blockType || "").trim().toUpperCase();
+    const tileX = Number(msg.x);
+    const tileY = Number(msg.y);
+    if ((blockType === "BOUNCE" || blockType === "BOUNCE_ROUND") &&
+        state.world &&
+        Number.isInteger(tileX) &&
+        Number.isInteger(tileY) &&
+        tileX >= 0 && tileX < state.world.width &&
+        tileY >= 0 && tileY < state.world.height) {
+      state.triggeredBlockTiles.set(
+        tileY * state.world.width + tileX,
+        performance.now() + 300,
+      );
+      updateWorldRenderTile(tileX, tileY);
+    }
+    const soundType = String(msg.soundType || "").trim().toLowerCase();
+    const soundTypesByBlock = {
+      HURT: ["burn", "magic"],
+      BURN: ["burn", "magic"],
+      DEATH: ["sting", "explosion"],
+      BOUNCE: ["boing", "spring"],
+      BOUNCE_ROUND: ["boing", "spring"],
+    };
+    const soundTypes = soundTypesByBlock[blockType];
+    if (!soundTypes?.includes(soundType)) {
+      return;
+    }
+
+    const soundGroup = blockType === "HURT" || blockType === "BURN"
+      ? "Hurt"
+      : blockType === "DEATH"
+        ? "Death"
+        : "Bounce";
+    playGameSound(`${soundGroup}${soundTypeSuffix(soundType)}Sound`, msg.x, msg.y);
+    return;
+  }
+
+  if (msg.type === "player_bounce") {
+    const velocityX = Number(msg.velocityX);
+    const velocityY = Number(msg.velocityY);
+    if (Number.isFinite(velocityX)) {
+      state.bounceVelocityX = velocityX;
+    }
+    if (Number.isFinite(velocityY)) {
+      state.velocity.y = velocityY;
+    }
+    state.onGround = false;
+    state.jumpQueued = false;
+    return;
+  }
+
   if (msg.type === "door_travel") {
     const world = String(msg.world || "").trim();
     if (!world || !state.token) {
@@ -1999,11 +2081,15 @@ function handleSocketMessage(msg) {
     }
     state.selfId = msg.selfId;
     state.gems = Number(msg.gems || 0);
+    state.health = Math.max(0, Number(msg.health ?? 100) || 0);
+    state.maxHealth = Math.max(1, Number(msg.maxHealth ?? 100) || 100);
+    state.bounceVelocityX = 0;
     // inventory slot limit from server (persisted per-user)
     state.inventorySlotLimit = Number(msg.inventorySlots || state.inventorySlotLimit || 20);
     // ensure debug input reflects new value
     updateNetworkSimInputsFromState();
     updateGemUi();
+    updateHealthUi();
     inventory.applyInventorySnapshot(msg.inventory || []);
     state.players.clear();
     applyGemDropSnapshot(msg.world.gemDrops || []);
@@ -2011,6 +2097,7 @@ function handleSocketMessage(msg) {
     applyPlantedTreeSnapshot(msg.world.plantedTrees || []);
     applyPinataSnapshot(msg.world.pinatas || []);
     state.tileDamage.clear();
+    state.triggeredBlockTiles.clear();
     for (const damageState of msg.world.tileDamage || []) {
       setTileDamage(damageState);
     }
@@ -2024,6 +2111,7 @@ function handleSocketMessage(msg) {
         state.me.y = player.y;
         state.velocity.x = 0;
         state.velocity.y = 0;
+        state.bounceVelocityX = 0;
         state.onGround = false;
         state.jumpQueued = false;
         state.lastUpdateAt = performance.now();
@@ -2081,6 +2169,7 @@ function handleSocketMessage(msg) {
       }
     }
     state.tileDamage.clear();
+    state.triggeredBlockTiles.clear();
     worldUtils.rebuildWorldRenderCache();
     gameStatus.textContent = `World: ${state.world.name} | Players: ${state.players.size}`;
     pauseMenu.updatePauseInfo();
@@ -2370,8 +2459,12 @@ function handleSocketMessage(msg) {
   }
 
   if (msg.type === "tree_damage_update") {
-    playGameSound("BlockPunchGeneric", msg.x, msg.y);
     setTileDamage({ x: msg.x, y: msg.y, hits: msg.hits, maxHits: msg.maxHits, layer: "tree" });
+    return;
+  }
+
+  if (msg.type === "tree_punched") {
+    playGameSound("TreePunchSound", msg.x, msg.y);
     return;
   }
 
@@ -2401,6 +2494,16 @@ function handleSocketMessage(msg) {
   if (msg.type === "gem_count") {
     state.gems = Number(msg.gems || 0);
     updateGemUi();
+    return;
+  }
+
+  if (msg.type === "gem_collected") {
+    playGameSound("GemCollectSound", msg.x, msg.y);
+    return;
+  }
+
+  if (msg.type === "item_collected") {
+    playGameSound("ItemPickupSound", msg.x, msg.y);
     return;
   }
 
@@ -2488,12 +2591,17 @@ function handleSocketMessage(msg) {
     state.serverTimeOffsetMs = Number(msg.serverTimeMs || Date.now()) - Date.now();
     clearTileDamageAt(Number(msg.tree?.x), Number(msg.tree?.y), "tree");
     upsertPlantedTree(msg.tree);
+    if (msg.playPlantSound === true) {
+      playGameSound("TreePlantSound", msg.tree?.x, msg.tree?.y);
+    }
     return;
   }
 
   if (msg.type === "tree_removed") {
     clearTileDamageAt(Number(msg.x), Number(msg.y), "tree");
-    playGameSound("BlockBreakGeneric", msg.x, msg.y);
+    if (msg.harvested === true) {
+      playGameSound("TreeHarvestSound", msg.x, msg.y);
+    }
     removePlantedTree(msg);
   }
 }
@@ -2854,7 +2962,8 @@ function update() {
     if (state.keys.has("w") || state.keys.has("arrowup") || state.keys.has(" ")) moveY -= 1;
     if (state.keys.has("s") || state.keys.has("arrowdown")) moveY += 1;
 
-    state.velocity.x = moveX * HORIZONTAL_SPEED;
+    state.velocity.x = moveX * HORIZONTAL_SPEED + state.bounceVelocityX;
+    state.bounceVelocityX *= Math.exp(-4 * deltaSeconds);
     state.velocity.y = moveY * HORIZONTAL_SPEED;
     state.onGround = false;
     state.jumpQueued = false;
@@ -2879,7 +2988,8 @@ function update() {
     // reacts to true player movement (zero when blocked by collisions)
     state.velocity.x = (state.me.x - oldX) / Math.max(1e-6, deltaSeconds);
   } else {
-    state.velocity.x = moveX * HORIZONTAL_SPEED;
+    state.velocity.x = moveX * HORIZONTAL_SPEED + state.bounceVelocityX;
+    state.bounceVelocityX *= Math.exp(-4 * deltaSeconds);
 
     if (state.jumpQueued && state.onGround) {
       state.velocity.y = -JUMP_SPEED;

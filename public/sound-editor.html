@@ -198,6 +198,7 @@
         const slots = [
           { group: "World", key: "JoinWorldSound", label: "Joining the world" },
           { group: "World", key: "LeaveWorldSound", label: "Leaving the world" },
+          { group: "Player", key: "DeathSound", label: "Death" },
           { group: "Block Punch", key: "BlockPunchGeneric", label: "Generic" },
           { group: "Block Punch", key: "BlockPunchSandy", label: "Sandy" },
           { group: "Block Punch", key: "BlockPunchHard", label: "Hard" },
@@ -219,6 +220,17 @@
           { group: "Doors", key: "DoorGeneric", label: "Generic" },
           { group: "Doors", key: "DoorPortal", label: "Portal" },
           { group: "Doors", key: "DoorSpring", label: "Spring" },
+          { group: "Block Triggers", key: "HurtBurnSound", label: "Hurt - Burn" },
+          { group: "Block Triggers", key: "HurtMagicSound", label: "Hurt - Magic" },
+          { group: "Block Triggers", key: "DeathStingSound", label: "Death - Sting" },
+          { group: "Block Triggers", key: "DeathExplosionSound", label: "Death - Explosion" },
+          { group: "Block Triggers", key: "BounceBoingSound", label: "Bounce - Boing" },
+          { group: "Block Triggers", key: "BounceSpringSound", label: "Bounce - Spring" },
+          { group: "Trees", key: "TreePlantSound", label: "Planting" },
+          { group: "Trees", key: "TreePunchSound", label: "Punching a growing tree" },
+          { group: "Trees", key: "TreeHarvestSound", label: "Harvesting" },
+          { group: "Pickups", key: "ItemPickupSound", label: "Picking up items" },
+          { group: "Pickups", key: "GemCollectSound", label: "Collecting gems" },
         ];
         const status = document.getElementById("soundStatus");
         const assetList = document.getElementById("soundAssetList");

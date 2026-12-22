@@ -99,19 +99,35 @@ export function createPhysicsController({ state, settings }) {
     const endY = Math.floor(bottom);
 
     if (proposedX > oldX) {
-      const right = proposedX + width - EPSILON;
-      const tileX = Math.floor(right);
-      for (let tileY = startY; tileY <= endY; tileY += 1) {
-        if (getCollisionKindAt(world, tileX, tileY) === "solid") {
+      const firstTileX = Math.floor(oldX + width - EPSILON);
+      const lastTileX = Math.floor(proposedX + width - EPSILON);
+      for (let tileX = firstTileX; tileX <= lastTileX; tileX += 1) {
+        let blocked = false;
+        for (let tileY = startY; tileY <= endY; tileY += 1) {
+          if (getCollisionKindAt(world, tileX, tileY) === "solid") {
+            blocked = true;
+            break;
+          }
+        }
+        if (blocked) {
           x = Math.min(x, tileX - width);
+          break;
         }
       }
     } else if (proposedX < oldX) {
-      const left = proposedX;
-      const tileX = Math.floor(left);
-      for (let tileY = startY; tileY <= endY; tileY += 1) {
-        if (getCollisionKindAt(world, tileX, tileY) === "solid") {
+      const firstTileX = Math.floor(oldX);
+      const lastTileX = Math.floor(proposedX);
+      for (let tileX = firstTileX; tileX >= lastTileX; tileX -= 1) {
+        let blocked = false;
+        for (let tileY = startY; tileY <= endY; tileY += 1) {
+          if (getCollisionKindAt(world, tileX, tileY) === "solid") {
+            blocked = true;
+            break;
+          }
+        }
+        if (blocked) {
           x = Math.max(x, tileX + 1);
+          break;
         }
       }
     }

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Pixelverse pre-pre</title>
-    <link rel="stylesheet" href="/styles/index.css?v=6" />
+    <link rel="stylesheet" href="/styles/index.css?v=7" />
   </head>
   <body>
     <section id="mainScreen" class="screen active">
@@ -83,6 +83,13 @@
     <section id="gameScreen" class="screen">
       <div id="gameHud">
         <div id="gameStatus" class="hidden">Connecting...</div>
+        <div id="healthHud" class="healthHud" aria-label="Player health">
+          <div class="healthHudLabel">
+            <span>HEALTH</span>
+            <strong id="healthText">100/100</strong>
+          </div>
+          <div class="healthBar"><div id="healthFill" class="healthFill"></div></div>
+        </div>
         <div id="gemCount" class="gemHud" aria-label="Gems">Gems: 0</div>
         <div id="creativeHud" class="creativeHud hidden">
           <span id="creativeSelectedLabel" class="creativeSelectedLabel">No item selected</span>

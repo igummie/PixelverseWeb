@@ -74,6 +74,7 @@
           </label>
           <button id="assignBtn" type="button">Assign Tile To Block</button>
           <button id="assignOccupiedTextureBtn" type="button" hidden>Assign Occupied Texture</button>
+          <button id="assignTriggeredTextureBtn" type="button" hidden>Assign Triggered Texture</button>
         </div>
         <div class="row">
           <button id="generateSeedBtn" type="button">Generate Seed for Block</button>
@@ -151,6 +152,10 @@
                 <option value="WORLD_LOCK">WORLD_LOCK</option>
                 <option value="DOOR_ENTERABLE">DOOR_ENTERABLE</option>
                 <option value="DOOR_WALKABLE">DOOR_WALKABLE</option>
+                <option value="DEATH">DEATH</option>
+                <option value="HURT">HURT</option>
+                <option value="BOUNCE">BOUNCE</option>
+                <option value="BOUNCE_ROUND">BOUNCE_ROUND</option>
               </select>
           </div>
           <div class="fieldStack">
@@ -203,6 +208,14 @@
           <div class="fieldStack">
             <label for="createBlockToughnessInput">TOUGHNESS</label>
             <input id="createBlockToughnessInput" type="number" min="0" step="1" value="1" />
+          </div>
+          <div class="fieldStack" id="createBlockDamageField" hidden>
+            <label for="createBlockDamageInput">DAMAGE</label>
+            <input id="createBlockDamageInput" type="number" min="1" max="100" step="1" value="10" />
+          </div>
+          <div class="fieldStack" id="createBlockBounceStrengthField" hidden>
+            <label for="createBlockBounceStrengthInput">BOUNCE_STRENGTH</label>
+            <input id="createBlockBounceStrengthInput" type="number" min="0" max="100" step="0.1" value="1" />
           </div>
           <div class="fieldStack">
             <label for="createBlockGemChanceInput">GEM_CHANCE</label>
@@ -302,6 +315,7 @@
       const variantList = document.getElementById("variantList");
       const assignBtn = document.getElementById("assignBtn");
       const assignOccupiedTextureBtn = document.getElementById("assignOccupiedTextureBtn");
+      const assignTriggeredTextureBtn = document.getElementById("assignTriggeredTextureBtn");
       const blockFieldEditor = document.getElementById("blockFieldEditor");
       const editTexture47Btn = document.getElementById("editTexture47Btn");
       const applyFieldEditorBtn = document.getElementById("applyFieldEditorBtn");
@@ -342,6 +356,10 @@
       const createBlockPlaceableToggle = document.getElementById("createBlockPlaceableToggle");
       const createBlockBreakableToggle = document.getElementById("createBlockBreakableToggle");
       const createBlockToughnessInput = document.getElementById("createBlockToughnessInput");
+      const createBlockDamageField = document.getElementById("createBlockDamageField");
+      const createBlockDamageInput = document.getElementById("createBlockDamageInput");
+      const createBlockBounceStrengthField = document.getElementById("createBlockBounceStrengthField");
+      const createBlockBounceStrengthInput = document.getElementById("createBlockBounceStrengthInput");
       const createBlockGemChanceInput = document.getElementById("createBlockGemChanceInput");
       const createBlockGemAmountInput = document.getElementById("createBlockGemAmountInput");
       const createBlockGemAmountVarInput = document.getElementById("createBlockGemAmountVarInput");
@@ -384,6 +402,10 @@
         "WORLD_LOCK",
         "DOOR_ENTERABLE",
         "DOOR_WALKABLE",
+        "DEATH",
+        "HURT",
+        "BOUNCE",
+        "BOUNCE_ROUND",
       ];
       const BLOCK_SOUND_OPTIONS = [
         { value: "generic", label: "Generic" },
@@ -400,6 +422,18 @@
       const DOOR_SOUND_OPTIONS = [
         { value: "generic", label: "Generic" },
         { value: "portal", label: "Portal" },
+        { value: "spring", label: "Spring" },
+      ];
+      const HURT_SOUND_OPTIONS = [
+        { value: "burn", label: "Burn" },
+        { value: "magic", label: "Magic" },
+      ];
+      const DEATH_SOUND_OPTIONS = [
+        { value: "sting", label: "Sting" },
+        { value: "explosion", label: "Explosion" },
+      ];
+      const BOUNCE_SOUND_OPTIONS = [
+        { value: "boing", label: "Boing" },
         { value: "spring", label: "Spring" },
       ];
 
@@ -441,11 +475,17 @@
         usedSeedItemIds: new Set(),
       };
 
+      let lastCreateBlockType = "";
+
       function populateBlockTypeSelect(select, selectedValue) {
-        const selectedType = String(selectedValue || "SOLID").trim().toUpperCase();
+        const canonicalType = (value) => {
+          const type = String(value || "SOLID").trim().toUpperCase();
+          return type === "BURN" ? "HURT" : type;
+        };
+        const selectedType = canonicalType(selectedValue);
         const types = new Set(BLOCK_TYPE_OPTIONS);
         for (const block of state.blocks) {
-          const type = String(block?.BLOCK_TYPE || "").trim().toUpperCase();
+          const type = canonicalType(block?.BLOCK_TYPE);
           if (type) {
             types.add(type);
           }
@@ -751,6 +791,20 @@
         }
       }
 
+      function updateCreateHazardFields() {
+        const blockType = String(createBlockTypeSelect?.value || "").trim().toUpperCase();
+        const hasBounce = blockType === "BOUNCE" || blockType === "BOUNCE_ROUND" || blockType === "HURT";
+        if (blockType === "HURT" && lastCreateBlockType !== "HURT" && createBlockBounceStrengthInput.value === "1") {
+          createBlockBounceStrengthInput.value = "0";
+        } else if ((blockType === "BOUNCE" || blockType === "BOUNCE_ROUND") &&
+          lastCreateBlockType === "HURT" && createBlockBounceStrengthInput.value === "0") {
+          createBlockBounceStrengthInput.value = "1";
+        }
+        createBlockDamageField.hidden = blockType !== "HURT";
+        createBlockBounceStrengthField.hidden = !hasBounce;
+        lastCreateBlockType = blockType;
+      }
+
       function openCreateBlockModal() {
         console.log("openCreateBlockModal called");
         if (!createBlockModal) {
@@ -765,6 +819,10 @@
         createBlockIdInput.value = String(getNextAvailableBlockId());
         createBlockNameInput.value = "";
         populateBlockTypeSelect(createBlockTypeSelect, "SOLID");
+        createBlockDamageInput.value = "10";
+        createBlockBounceStrengthInput.value = "1";
+        lastCreateBlockType = "";
+        updateCreateHazardFields();
         createBlockTexture47Toggle.value = "false";
         createTexture47AtlasInput.value = "";
         createBlockPlaceableToggle.value = "false";
@@ -1495,6 +1553,31 @@
         setStatus(`Queued occupied texture for block ${blockId} @ tile ${state.selectedTileIndex}`);
       }
 
+      function assignSelectedTileAsTriggeredTexture() {
+        const blockId = Number(blockSelect.value);
+        const block = getEffectiveBlock(blockId);
+        if (!Number.isInteger(blockId) || !state.blockById.has(blockId) || !block) {
+          setStatus("Select a valid block", true);
+          return;
+        }
+        if (blockType !== "BOUNCE" && blockType !== "BOUNCE_ROUND") {
+          setStatus("Triggered textures can only be assigned to BOUNCE blocks", true);
+          return;
+        }
+        if (getCurrentAtlasId() == null || !state.image) {
+          setStatus("Select and load a valid atlas", true);
+          return;
+        }
+
+        const pendingData = state.pendingBlockDataById.get(blockId) || block;
+        pendingData.TRIGGERED_ATLAS_TEXTURE = deepClone(getSelectedTextureRect());
+        state.pendingBlockDataById.set(blockId, pendingData);
+        syncJsonOutput();
+        refreshBlockDataEditor();
+        renderBlockList();
+        setStatus(`Queued triggered texture for block ${blockId} @ tile ${state.selectedTileIndex}`);
+      }
+
       function renderVariantList(blockId) {
         variantList.innerHTML = "";
         const num = Number(blockId);
@@ -1618,6 +1701,7 @@
         const rect = getSelectedTextureRect();
         selectionInfo.textContent = `Tile: ${state.selectedTileIndex} | XY: ${tileX},${tileY} | Rect: ${rect.x},${rect.y},${rect.w},${rect.h}`;
         updateOccupiedTextureButton();
+        updateTriggeredTextureButton();
       }
 
       function deepClone(value) {
@@ -1661,11 +1745,16 @@
         const usesTexture47 = isTexture47Assigned(block);
         const dropSelfEnabled = Boolean(block.DROP_SELF);
         const isWalkableDoor = String(block.BLOCK_TYPE || "").trim().toUpperCase() === "DOOR_WALKABLE";
+        const blockType = String(block.BLOCK_TYPE || "").trim().toUpperCase();
+        const isBounceBlock = blockType === "BOUNCE" || blockType === "BOUNCE_ROUND";
         for (const [key, value] of Object.entries(block)) {
           if (key === "ITEM_TYPE") {
             continue;
           }
           if (key === "OCCUPIED_ATLAS_TEXTURE" && !isWalkableDoor) {
+            continue;
+          }
+          if (key === "TRIGGERED_ATLAS_TEXTURE" && !isBounceBlock) {
             continue;
           }
 
@@ -1703,6 +1792,16 @@
         const isWalkableDoor = String(block?.BLOCK_TYPE || "").trim().toUpperCase() === "DOOR_WALKABLE";
         assignOccupiedTextureBtn.hidden = !isWalkableDoor;
         assignOccupiedTextureBtn.disabled = !isWalkableDoor || getCurrentAtlasId() == null || !state.image;
+      }
+
+      function updateTriggeredTextureButton(block = getEffectiveBlock(state.selectedBlockId)) {
+        if (!assignTriggeredTextureBtn) {
+          return;
+        }
+        const blockType = String(block?.BLOCK_TYPE || "").trim().toUpperCase();
+        const isBounceBlock = blockType === "BOUNCE" || blockType === "BOUNCE_ROUND";
+        assignTriggeredTextureBtn.hidden = !isBounceBlock;
+        assignTriggeredTextureBtn.disabled = !isBounceBlock || getCurrentAtlasId() == null || !state.image;
       }
 
       function updateTexture47Button(block) {
@@ -1800,6 +1899,7 @@
           blockFieldEditor.innerHTML = "";
           updateTexture47Button(null);
           updateOccupiedTextureButton(null);
+          updateTriggeredTextureButton(null);
           renderVariantList(null);
           return;
         }
@@ -1808,6 +1908,7 @@
         renderBlockFieldEditor(block);
         updateTexture47Button(block);
         updateOccupiedTextureButton(block);
+        updateTriggeredTextureButton(block);
         renderVariantList(state.selectedBlockId);
       }
 
@@ -2043,6 +2144,12 @@
         if (key === "DROP_SELF_CHANCE") {
           return "Chance 0..1 to drop on break. Default is 0.2 (20%).";
         }
+        if (key === "DAMAGE") {
+          return "Health removed per contact with this HURT block. Valid range: 1..100.";
+        }
+        if (key === "BOUNCE_STRENGTH") {
+          return "Bounce height in tiles. BOUNCE launches upward, BOUNCE_ROUND pushes away in any direction, and HURT can optionally bounce upward.";
+        }
         if (key === "ATLAS_TEXTURE_VARIANTS") {
           return "List of alternate atlas texture rectangles. One is chosen randomly per-tile at render time.";
         }
@@ -2051,7 +2158,7 @@
             return "Display/internal block name.";
           }
           if (key === "BLOCK_TYPE") {
-            return "Choose a block type such as SOLID, BACKGROUND, PLATFORM, WORLD_LOCK, DOOR_ENTERABLE, or DOOR_WALKABLE.";
+            return "Choose a block type such as SOLID, HURT, DEATH, BOUNCE, BOUNCE_ROUND, WORLD_LOCK, or DOOR_ENTERABLE.";
           }
           if (key === "TEXTURE47_ID") {
             return "Texture47 config id (e.g. dirt, sand).";
@@ -2327,7 +2434,8 @@
           return;
         }
 
-        const blockType = String(block.BLOCK_TYPE || "").trim().toUpperCase();
+        const sourceBlockType = String(block.BLOCK_TYPE || "").trim().toUpperCase();
+        const blockType = sourceBlockType === "BURN" ? "HURT" : sourceBlockType;
         const soundFieldOptions = {
           PLACE_SOUND_TYPE: BLOCK_SOUND_OPTIONS,
           BREAK_SOUND_TYPE: BLOCK_SOUND_OPTIONS,
@@ -2338,26 +2446,52 @@
         if (blockType === "DOOR_ENTERABLE" || blockType === "DOOR_WALKABLE") {
           soundFieldOptions.DOOR_SOUND_TYPE = DOOR_SOUND_OPTIONS;
         }
+        if (blockType === "HURT") {
+          soundFieldOptions.HURT_SOUND_TYPE = HURT_SOUND_OPTIONS;
+        }
+        if (blockType === "DEATH") {
+          soundFieldOptions.DEATH_SOUND_TYPE = DEATH_SOUND_OPTIONS;
+        }
+        if (blockType === "BOUNCE" || blockType === "BOUNCE_ROUND") {
+          soundFieldOptions.BOUNCE_SOUND_TYPE = BOUNCE_SOUND_OPTIONS;
+        }
+        const hasBounceStrength =
+          blockType === "BOUNCE" || blockType === "BOUNCE_ROUND" || blockType === "HURT";
+        const hazardStatKeys = new Set(["DAMAGE", "BURN_DAMAGE", "BOUNCE_STRENGTH"]);
         const soundFieldKeys = new Set([
           "PLACE_SOUND_TYPE",
           "BREAK_SOUND_TYPE",
           "WORLD_LOCK_SOUND_TYPE",
           "DOOR_SOUND_TYPE",
+          "HURT_SOUND_TYPE",
+          "DEATH_SOUND_TYPE",
+          "BOUNCE_SOUND_TYPE",
         ]);
-        const keys = Object.keys(block).filter((key) => (!soundFieldKeys.has(key) || soundFieldOptions[key]) && ![
-          "ITEM_TYPE",
-          "SEED_DROP_ID",
-          "SEED_DROP_CHANCE",
-          "SEED_DROPS",
-          "ANIM_FIRST_SECONDS",
-          "DROP_SELF_COUNT",
-          "DROP_SELF_COUNT_VAR",
-          "DROP_SELF_SEED_ID",
-        ].includes(key));
+        const keys = Object.keys(block).filter((key) =>
+          (!soundFieldKeys.has(key) || soundFieldOptions[key]) &&
+          (!hazardStatKeys.has(key) ||
+            (key === "DAMAGE" && blockType === "HURT") ||
+            (key === "BOUNCE_STRENGTH" && hasBounceStrength)) &&
+          ![
+            "ITEM_TYPE",
+            "SEED_DROP_ID",
+            "SEED_DROP_CHANCE",
+            "SEED_DROPS",
+            "ANIM_FIRST_SECONDS",
+            "DROP_SELF_COUNT",
+            "DROP_SELF_COUNT_VAR",
+            "DROP_SELF_SEED_ID",
+          ].includes(key));
         if (String(block.BLOCK_TYPE || "").trim().toUpperCase() !== "DOOR_WALKABLE") {
           const occupiedTextureIndex = keys.indexOf("OCCUPIED_ATLAS_TEXTURE");
           if (occupiedTextureIndex >= 0) {
             keys.splice(occupiedTextureIndex, 1);
+          }
+        }
+        if (blockType !== "BOUNCE" && blockType !== "BOUNCE_ROUND") {
+          const triggeredTextureIndex = keys.indexOf("TRIGGERED_ATLAS_TEXTURE");
+          if (triggeredTextureIndex >= 0) {
+            keys.splice(triggeredTextureIndex, 1);
           }
         }
         for (const optionalKey of [
@@ -2371,6 +2505,12 @@
           "BREAK_SOUND_TYPE",
           ...(soundFieldOptions.WORLD_LOCK_SOUND_TYPE ? ["WORLD_LOCK_SOUND_TYPE"] : []),
           ...(soundFieldOptions.DOOR_SOUND_TYPE ? ["DOOR_SOUND_TYPE"] : []),
+          ...(soundFieldOptions.HURT_SOUND_TYPE ? ["HURT_SOUND_TYPE"] : []),
+          ...(soundFieldOptions.DEATH_SOUND_TYPE ? ["DEATH_SOUND_TYPE"] : []),
+          ...(soundFieldOptions.BOUNCE_SOUND_TYPE ? ["BOUNCE_SOUND_TYPE"] : []),
+          ...(blockType === "HURT" ? ["DAMAGE"] : []),
+          ...(hasBounceStrength ? ["BOUNCE_STRENGTH"] : []),
+          ...(blockType === "BOUNCE" || blockType === "BOUNCE_ROUND" ? ["TRIGGERED_ATLAS_TEXTURE"] : []),
         ]) {
           if (!keys.includes(optionalKey)) {
             keys.push(optionalKey);
@@ -2386,7 +2526,7 @@
 
         for (const key of keys) {
             const value = soundFieldOptions[key]
-                ? String(block[key] || "generic")
+                ? String(block[key] || soundFieldOptions[key][0].value)
                 : key === "SEED_IDS"
                 ? normalizeSeedIdsForEditor(block)
                 : key === "ANIM_FRAMES"
@@ -2397,7 +2537,15 @@
                         ? Boolean(block.DROP_SELF)
                         : key === "DROP_SELF_CHANCE"
                             ? Number.isFinite(Number(block.DROP_SELF_CHANCE)) ? Number(block.DROP_SELF_CHANCE) : 0.2
-                    : block[key];
+                        : key === "DAMAGE"
+                            ? Number.isFinite(Number(block.DAMAGE ?? block.BURN_DAMAGE))
+                              ? Number(block.DAMAGE ?? block.BURN_DAMAGE)
+                              : 10
+                        : key === "BOUNCE_STRENGTH"
+                            ? Number.isFinite(Number(block.BOUNCE_STRENGTH))
+                              ? Number(block.BOUNCE_STRENGTH)
+                              : blockType === "HURT" ? 0 : 1
+                    : key === "BLOCK_TYPE" ? blockType : block[key];
             const row = document.createElement("div");
             row.className = "blockFieldRow";
 
@@ -2455,6 +2603,14 @@
                 } else if (key === "DROP_SELF_SEED_ID") {
                     input.step = "1";
                     input.min = "-1";
+                } else if (key === "DAMAGE") {
+                    input.step = "1";
+                    input.min = "1";
+                    input.max = "100";
+                } else if (key === "BOUNCE_STRENGTH") {
+                    input.step = "0.1";
+                    input.min = "0";
+                    input.max = "100";
                 } else {
                     input.step = "any";
                 }
@@ -2497,6 +2653,7 @@
                     const parsed = buildBlockFromFieldEditor();
                     blockDataEditor.value = JSON.stringify(parsed, null, 2);
                     updateOccupiedTextureButton(parsed);
+                    updateTriggeredTextureButton(parsed);
                     if (key === "BLOCK_TYPE") {
                       renderBlockFieldEditor(parsed);
                     }
@@ -2714,6 +2871,24 @@
         if (String(next.BLOCK_TYPE || "").trim().toUpperCase() !== "DOOR_WALKABLE") {
           delete next.OCCUPIED_ATLAS_TEXTURE;
         }
+        const blockType = String(next.BLOCK_TYPE || "").trim().toUpperCase();
+        if (blockType !== "BOUNCE" && blockType !== "BOUNCE_ROUND") {
+          delete next.TRIGGERED_ATLAS_TEXTURE;
+        }
+        if (blockType !== "HURT") {
+          delete next.DAMAGE;
+          delete next.BURN_DAMAGE;
+        } else {
+          delete next.BURN_DAMAGE;
+          if (!Number.isFinite(Number(next.DAMAGE))) {
+            next.DAMAGE = 10;
+          }
+        }
+        if (blockType !== "BOUNCE" && blockType !== "BOUNCE_ROUND" && blockType !== "HURT") {
+          delete next.BOUNCE_STRENGTH;
+        } else if (!Number.isFinite(Number(next.BOUNCE_STRENGTH))) {
+          next.BOUNCE_STRENGTH = blockType === "HURT" ? 0 : 1;
+        }
 
         const dropSelfEnabled = Boolean(next.DROP_SELF);
         if (!dropSelfEnabled) {
@@ -2741,6 +2916,10 @@
         delete parsed.ITEM_TYPE;
         if (String(parsed.BLOCK_TYPE || "").trim().toUpperCase() !== "DOOR_WALKABLE") {
           delete parsed.OCCUPIED_ATLAS_TEXTURE;
+        }
+        const blockType = String(parsed.BLOCK_TYPE || "").trim().toUpperCase();
+        if (blockType !== "BOUNCE" && blockType !== "BOUNCE_ROUND") {
+          delete parsed.TRIGGERED_ATLAS_TEXTURE;
         }
         state.pendingBlockDataById.set(blockId, parsed);
 
@@ -3552,6 +3731,7 @@
       atlasSelect.addEventListener("change", () => {
         state.selectedAtlasKey = atlasSelect.value;
         updateOccupiedTextureButton();
+        updateTriggeredTextureButton();
       });
 
       columnsInput.addEventListener("change", () => {
@@ -3768,6 +3948,9 @@
       assignOccupiedTextureBtn.addEventListener("click", () => {
         assignSelectedTileAsOccupiedTexture();
       });
+      assignTriggeredTextureBtn.addEventListener("click", () => {
+        assignSelectedTileAsTriggeredTexture();
+      });
 
       variantModeToggle.addEventListener("change", () => {
         assignBtn.textContent = variantModeToggle.checked ? "Assign Tile To Variant" : "Assign Tile To Block";
@@ -3778,6 +3961,7 @@
       createBlockTexture47Toggle.addEventListener("change", () => {
         updateCreateBlockAtlasModeUi();
       });
+      createBlockTypeSelect.addEventListener("change", updateCreateHazardFields);
 
       createRegularAtlasSelect.addEventListener("change", async () => {
         await loadCreateModalAtlasPreview();
@@ -3954,12 +4138,13 @@
           }
 
           const dropSelfEnabled = createBlockDropSelfToggle.value === "true";
+          const blockType = String(createBlockTypeSelect.value || "SOLID").trim().toUpperCase();
 
           const newBlock = {
             ITEM_ID: blockId,
             ID: blockId,
             NAME: blockName,
-            BLOCK_TYPE: String(createBlockTypeSelect.value || "SOLID"),
+            BLOCK_TYPE: blockType,
             ATLAS_ID: atlasId,
             TOUGHNESS: Math.max(0, Number(createBlockToughnessInput.value) || 0),
             GEM_CHANCE: Math.max(0, Math.min(1, Number(createBlockGemChanceInput.value) || 0)),
@@ -3968,6 +4153,22 @@
             PLACEABLE: createBlockPlaceableToggle.value === "true",
             BREAKABLE: createBlockBreakableToggle.value === "true",
           };
+
+          if (blockType === "HURT") {
+            newBlock.DAMAGE = Math.max(
+              1,
+              Math.min(100, Math.floor(Number(createBlockDamageInput.value) || 10)),
+            );
+            const strength = Number(createBlockBounceStrengthInput.value);
+            newBlock.BOUNCE_STRENGTH = Number.isFinite(strength)
+              ? Math.max(0, Math.min(100, strength))
+              : 0;
+          } else if (blockType === "BOUNCE" || blockType === "BOUNCE_ROUND") {
+            const strength = Number(createBlockBounceStrengthInput.value);
+            newBlock.BOUNCE_STRENGTH = Number.isFinite(strength)
+              ? Math.max(0, Math.min(100, strength))
+              : 1;
+          }
 
           if (dropSelfEnabled) {
             newBlock.DROP_SELF = true;
