@@ -5,19 +5,29 @@ from modules import world_utils
 from modules.events import trigger_event
 
 
-COMMAND_HELP = "Commands: /noclip, /fly, /news, /pull <user>, /to <user>, /door <x> <y>, /weather <id>, /event <id>, /update <countdown>"
 COMMAND_PERMISSION_LEVELS = {
-    "noclip": "Admin",
-    "fly": "Admin",
-    "door": "Admin",
-    "movedoor": "Admin",
+    "noclip": "Mod",
+    "fly": "Mod",
+    "event": "Mod",
+    "bypass": "Admin",
     "weather": "Admin",
-    "event": "Admin",
     "update": "Admin",
-    "pull": "Mod",
-    "to": "Mod",
 }
+WORLD_ACCESS_COMMANDS = {"pull", "to", "door", "movedoor"}
 PERMISSION_RANK = {"Player": 0, "Mod": 1, "Admin": 2, "Owner": 3}
+
+
+def _command_help(permission_level: str, in_world: bool, world_access: bool) -> str:
+    commands = ["/?", "/news"]
+    rank = PERMISSION_RANK.get(permission_level, 0)
+    world_access = world_access or rank >= PERMISSION_RANK["Owner"]
+    if in_world and rank >= PERMISSION_RANK["Mod"]:
+        commands.extend(["/noclip", "/fly", "/event <id>"])
+    if in_world and rank >= PERMISSION_RANK["Admin"]:
+        commands.extend(["/weather <id>", "/update <countdown>", "/bypass"])
+    if in_world and world_access:
+        commands.extend(["/pull <user>", "/to <user>", "/door <x> <y>"])
+    return f"Commands: {', '.join(commands)}"
 
 
 def _normalize_name(value: Any) -> str:
@@ -73,15 +83,17 @@ def process_chat_command(
     client_username: str,
     world: dict[str, Any],
     permission_level: str = "Player",
+    world_access: bool = False,
 ) -> dict[str, Any] | None:
     text = str(raw_message or "").strip()
     if not text.startswith("/"):
         return None
 
     parts = text[1:].split()
+    player = world.get("players", {}).get(client_id)
     if not parts:
         return {
-            "sender_message": COMMAND_HELP,
+            "sender_message": _command_help(permission_level, player is not None, world_access),
             "direct_messages": [],
             "teleports": [],
             "state_update": None,
@@ -92,13 +104,29 @@ def process_chat_command(
 
     if command == "?":
         return {
-            "sender_message": COMMAND_HELP,
+            "sender_message": _command_help(permission_level, player is not None, world_access),
             "direct_messages": [],
             "teleports": [],
             "state_update": None,
         }
 
-    player = world.get("players", {}).get(client_id)
+    if command == "news":
+        if args:
+            return {
+                "sender_message": "Usage: /news",
+                "direct_messages": [],
+                "teleports": [],
+                "state_update": None,
+            }
+
+        return {
+            "sender_message": "",
+            "direct_messages": [],
+            "teleports": [],
+            "state_update": None,
+            "show_news": True,
+        }
+
     if not player:
         return {
             "sender_message": "You are not in a world.",
@@ -114,6 +142,31 @@ def process_chat_command(
             "direct_messages": [],
             "teleports": [],
             "state_update": None,
+        }
+
+    has_world_command_access = (
+        world_access
+        or PERMISSION_RANK.get(permission_level, 0) >= PERMISSION_RANK["Owner"]
+    )
+    if command in WORLD_ACCESS_COMMANDS and not has_world_command_access:
+        return {
+            "sender_message": "You need access to this world to use that command.",
+            "direct_messages": [],
+            "teleports": [],
+            "state_update": None,
+        }
+
+    if command == "bypass":
+        bypass_enabled = not bool(player.get("world_bypass", False))
+        player["world_bypass"] = bypass_enabled
+        return {
+            "sender_message": "World access bypass enabled until you leave."
+            if bypass_enabled
+            else "World access bypass disabled.",
+            "direct_messages": [],
+            "teleports": [],
+            "state_update": None,
+            "world_role_changed": True,
         }
 
     if command == "noclip":
@@ -154,23 +207,6 @@ def process_chat_command(
                 "flyEnabled": fly_enabled,
                 "noclipEnabled": noclip_enabled,
             },
-        }
-
-    if command == "news":
-        if args:
-            return {
-                "sender_message": "Usage: /news",
-                "direct_messages": [],
-                "teleports": [],
-                "state_update": None,
-            }
-
-        return {
-            "sender_message": "",
-            "direct_messages": [],
-            "teleports": [],
-            "state_update": None,
-            "show_news": True,
         }
 
     if command == "update":
@@ -344,7 +380,10 @@ def process_chat_command(
         }
 
     return {
-        "sender_message": f"Unknown command '/{command}'. {COMMAND_HELP}",
+        "sender_message": (
+            f"Unknown command '/{command}'. "
+            f"{_command_help(permission_level, player is not None, world_access)}"
+        ),
         "direct_messages": [],
         "teleports": [],
         "state_update": None,

@@ -773,7 +773,7 @@ def world_profile_key(profile_type: str, profile_id: int) -> str:
 def get_world_role(world: dict[str, Any], player: dict[str, Any]) -> str:
     lock = world.get("world_lock")
     if not isinstance(lock, dict):
-        return "player"
+        return "admin" if player.get("world_bypass") is True else "player"
 
     profile_key = str(player.get("profile_key") or "")
     if profile_key and profile_key == lock.get("owner_key"):
@@ -783,6 +783,8 @@ def get_world_role(world: dict[str, Any], player: dict[str, Any]) -> str:
         for admin in lock.get("admins", [])
         if isinstance(admin, dict)
     ):
+        return "admin"
+    if player.get("world_bypass") is True:
         return "admin"
     if permission_rank(str(player.get("permission_level", "Player"))) >= permission_rank("Admin"):
         return "server_admin"
@@ -2837,6 +2839,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     "inventory_slots": int(persisted_slots),
                     "fly_enabled": False,
                     "noclip_enabled": False,
+                    "world_bypass": False,
                     "ws": websocket,
                 }
                 initialize_player_health(world["players"][client_id], time.monotonic())
@@ -4643,6 +4646,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     client_username=str(username),
                     world=world,
                     permission_level=str((player or {}).get("permission_level", "Player")),
+                    world_access=bool(player and can_edit_world(world, player)),
                 )
 
                 if command_result is not None:
@@ -4662,6 +4666,10 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                         get_spawn_from_door=get_spawn_from_door,
                         get_current_news=get_current_news,
                     )
+
+                    if command_result.get("world_role_changed"):
+                        for update in update_world_player_roles(world):
+                            await broadcast_to_world(world, update)
 
                     update_countdown = command_result.get("update_countdown")
                     if update_countdown is not None:
