@@ -38,8 +38,24 @@ async def respawn_player_to_door(
     player_id: str,
     get_spawn_from_door: Callable[..., tuple[float, float]],
     broadcast_to_world: Callable[..., Awaitable[Any]],
+    announce_death: bool = False,
 ) -> bool:
+    player = world.get("players", {}).get(player_id)
+    if not isinstance(player, dict):
+        return False
+
     spawn_x, spawn_y = get_spawn_from_door(world)
+    if announce_death:
+        await broadcast_to_world(
+            world,
+            {
+                "type": "player_died",
+                "id": player_id,
+                "x": float(player.get("x", 0)),
+                "y": float(player.get("y", 0)),
+            },
+        )
+
     return await teleport_player(
         world=world,
         player_id=player_id,

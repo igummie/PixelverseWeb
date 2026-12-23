@@ -178,6 +178,10 @@ const storeDetailPrice = document.getElementById("storeDetailPrice");
 const storeDetailBuyBtn = document.getElementById("storeDetailBuyBtn");
 const storeDetailBackBtn = document.getElementById("storeDetailBackBtn");
 const storeDetailNevermindBtn = document.getElementById("storeDetailNevermindBtn");
+const lootRewardDialog = document.getElementById("lootRewardDialog");
+const lootRewardName = document.getElementById("lootRewardName");
+const lootRewardContents = document.getElementById("lootRewardContents");
+const lootRewardCloseBtn = document.getElementById("lootRewardCloseBtn");
 const playerPlaceholderImage = new Image();
 playerPlaceholderImage.src = "/assets/sprites/player_placeholder.png";
 const tintedPlayerSpriteCache = new Map();
@@ -973,15 +977,45 @@ function createStoreThumbnail(item, size) {
   return thumbnail;
 }
 
+function showLootBundleRewards(name, contents) {
+  lootRewardName.textContent = `You opened ${String(name || "a loot bundle")} and received:`;
+  lootRewardContents.replaceChildren();
+  for (const content of contents) {
+    const tile = document.createElement("article");
+    tile.className = "storeContentTile";
+    const itemType = String(content.itemType || "");
+    const itemId = Number(content.itemId);
+    const thumbnail = createStoreThumbnail({ kind: "item", itemType, itemId }, 56);
+    thumbnail.classList.add("storeContentIcon");
+    const text = document.createElement("div");
+    text.className = "storeContentText";
+    const itemName = document.createElement("strong");
+    itemName.className = "storeContentName";
+    itemName.textContent = String(content.name || `${itemType} ${itemId}`).replace(/_/g, " ");
+    const count = document.createElement("span");
+    count.className = "storeContentCount";
+    count.textContent = `× ${content.count}`;
+    text.append(itemName, count);
+    tile.append(thumbnail, text);
+    lootRewardContents.append(tile);
+  }
+  if (typeof lootRewardDialog.showModal === "function") {
+    lootRewardDialog.showModal();
+  }
+}
+
 function renderStoreDetail(item) {
   storeStatus.classList.toggle("hidden", !storeStatus.textContent);
   const isBundle = item.kind === "bundle";
+  const isLootBundle = isBundle && Number.isInteger(item.selectionCount);
   const name = item.name || (isBundle ? "Bundle" : `${item.itemType} ${item.itemId}`);
   storeDetailTitle.textContent = name;
   storeDetailThumbnail.replaceChildren(createStoreThumbnail(item, 180));
   storeShopDescription.textContent = item.description || "";
   storeShopDescription.classList.toggle("hidden", !storeShopDescription.textContent);
-  storeDetailDescription.textContent = "Bundle contents";
+  storeDetailDescription.textContent = isLootBundle
+    ? `Each opening awards exactly ${item.selectionCount} different item types and may need up to ${item.selectionCount} inventory slots. Owned item types stack; options do not repeat and higher relative weights are more likely.`
+    : "Bundle contents";
   storeDetailDescription.classList.toggle("hidden", !isBundle);
   storeDetailContents.replaceChildren();
   const contents = isBundle ? item.items || [] : [];
@@ -1001,7 +1035,9 @@ function renderStoreDetail(item) {
     contentName.textContent = (content.name || `${content.itemType} ${content.itemId}`).replace(/_/g, " ");
     const count = document.createElement("span");
     count.className = "storeContentCount";
-    count.textContent = `× ${content.count}`;
+    count.textContent = isLootBundle
+      ? `× ${content.count} · weight ${content.chanceWeight ?? 1}`
+      : `× ${content.count}`;
     text.append(contentName, count);
     tile.append(thumbnail, text);
     storeDetailContents.append(tile);
@@ -1060,8 +1096,14 @@ function openStore() {
   state.jumpQueued = false;
   state.selectedStoreId = "";
   storeOverlay.classList.remove("hidden");
-  storeStatus.textContent = state.storeItems.length ? "" : "The store is empty right now.";
+  storeStatus.textContent = "Loading store…";
   renderStore();
+  if (!sendWs({ type: "get_store_catalog" })) {
+    storeStatus.textContent = state.storeItems.length
+      ? "Could not refresh the store; showing the last loaded catalog."
+      : "Could not connect to refresh the store.";
+    renderStore();
+  }
 }
 
 function closeStoreDetails() {
@@ -1087,6 +1129,7 @@ function buySelectedStoreItem() {
 storeDetailBuyBtn?.addEventListener("click", buySelectedStoreItem);
 storeDetailBackBtn?.addEventListener("click", closeStoreDetails);
 storeDetailNevermindBtn?.addEventListener("click", closeStoreDetails);
+lootRewardCloseBtn?.addEventListener("click", () => lootRewardDialog.close());
 
 function closeStore() {
   if (!state.storeOpen) return;
@@ -2203,11 +2246,24 @@ function handleSocketMessage(msg) {
     return;
   }
 
+  if (msg.type === "store_catalog_update") {
+    state.storeItems = Array.isArray(msg.store) ? msg.store : [];
+    if (state.storeOpen) {
+      storeStatus.textContent = state.storeItems.length ? "" : "The store is empty right now.";
+      renderStore();
+    }
+    return;
+  }
+
   if (msg.type === "store_purchase_result") {
     state.storePurchasesPending.clear();
+    const receivedCount = Array.isArray(msg.contents) ? msg.contents.length : 0;
     storeStatus.textContent = msg.ok
-      ? `Purchased ${String(msg.name || "item")}.`
+      ? `Purchased ${String(msg.name || "item")}.${receivedCount ? ` Received ${receivedCount} different item type${receivedCount === 1 ? "" : "s"}.` : ""}`
       : String(msg.message || "The purchase could not be completed.");
+    if (msg.ok && msg.isLootBundle && Array.isArray(msg.contents)) {
+      showLootBundleRewards(msg.name, msg.contents);
+    }
     renderStore();
     return;
   }
@@ -2224,7 +2280,11 @@ function handleSocketMessage(msg) {
   }
 
   if (msg.type === "player_died") {
-    playGameSound("DeathSound", msg.x, msg.y);
+    if (msg.id === state.selfId) {
+      void gameSound.play("DeathSound");
+    } else {
+      playGameSound("DeathSound", msg.x, msg.y);
+    }
     return;
   }
 
@@ -2314,6 +2374,7 @@ function handleSocketMessage(msg) {
     state.placingWorldLock = false;
     // initialize weather offsets for layer animation
     state.weatherOffsets = [];
+    state.weatherCameraPosition = null;
     state.serverTimeOffsetMs = Number(msg.serverTimeMs || Date.now()) - Date.now();
     if (!Array.isArray(state.world.foreground)) {
       state.world.foreground = Array.isArray(state.world.tiles) ? state.world.tiles : [];
@@ -2378,6 +2439,7 @@ function handleSocketMessage(msg) {
     if (state.world) {
       state.world.weather = Number(msg.weather || 0);
       state.weatherOffsets = [];
+      state.weatherCameraPosition = null;
     }
     return;
   }
@@ -2684,6 +2746,7 @@ function handleSocketMessage(msg) {
       playTileChangeSounds(oldBackground, nextBackground, tileX, tileY);
       state.world.foreground[index] = nextForeground;
       state.world.background[index] = nextBackground;
+      worldUtils.removeDoorConfigForNonDoorTile(state.world, index, nextForeground, state.blockDefs);
     }
     clearTileDamageAt(msg.x, msg.y);
     updateWorldRenderTileArea(msg.x, msg.y);
@@ -3101,6 +3164,66 @@ applyInventoryDrawerPosition(state.inventoryDrawerOffsetY);
 inventory.renderInventoryDrawer();
 
 
+function advanceWeatherLayers(deltaSeconds, cameraX, cameraY) {
+  const weatherId = Number(state.world?.weather || 0);
+  const definition = state.weatherDefs.get(weatherId);
+  const previousCamera = state.weatherCameraPosition;
+  state.weatherCameraPosition = { x: cameraX, y: cameraY };
+
+  if (!definition || !Array.isArray(definition.LAYERS)) {
+    return;
+  }
+
+  state.weatherOffsets = state.weatherOffsets || [];
+  definition.LAYERS.forEach((layer, idx) => {
+    const offsets = state.weatherOffsets[idx] || {
+      x: Number(layer.offsetX) || 0,
+      y: Number(layer.offsetY) || 0,
+    };
+    const parallaxX = Number(layer.PARALLAX_X ?? 1);
+    const parallaxY = Number(layer.PARALLAX_Y ?? 1);
+    const scrollX = Number(layer.SCROLL_X) || 0;
+    const scrollY = Number(layer.SCROLL_Y) || 0;
+    const cameraDeltaX = previousCamera ? cameraX - previousCamera.x : 0;
+    const cameraDeltaY = previousCamera ? cameraY - previousCamera.y : 0;
+
+    offsets.x += scrollX * deltaSeconds - cameraDeltaX / TILE_SIZE * (1 - parallaxX) * 0.5;
+    offsets.y += scrollY * deltaSeconds - cameraDeltaY / TILE_SIZE * (1 - parallaxY) * 0.5;
+
+    if (layer.LOOP_X) {
+      if (layer.TILE) {
+        const baseWidth = layer.TYPE === "atlas"
+          ? Number(layer.ATLAS_TEXTURE?.w || 0)
+          : Number(layer.RECT?.w || 0);
+        const scale = layer.TYPE === "atlas" ? Number(layer.SCALE || 1) : 1;
+        const width = Math.max(1, baseWidth * (Number.isFinite(scale) ? scale : 1));
+        offsets.x = ((offsets.x % width) + width) % width;
+      } else {
+        const buffer = Number(layer.WRAP_BUFFER || 0);
+        const viewWidth = (canvas.width || 0) + buffer * 2;
+        if (viewWidth) offsets.x = ((offsets.x + buffer) % viewWidth + viewWidth) % viewWidth - buffer;
+      }
+    }
+
+    if (layer.LOOP_Y) {
+      if (layer.TILE) {
+        const baseHeight = layer.TYPE === "atlas"
+          ? Number(layer.ATLAS_TEXTURE?.h || 0)
+          : Number(layer.RECT?.h || 0);
+        const scale = layer.TYPE === "atlas" ? Number(layer.SCALE || 1) : 1;
+        const height = Math.max(1, baseHeight * (Number.isFinite(scale) ? scale : 1));
+        offsets.y = ((offsets.y % height) + height) % height;
+      } else {
+        const buffer = Number(layer.WRAP_BUFFER || 0);
+        const viewHeight = (canvas.height || 0) + buffer * 2;
+        if (viewHeight) offsets.y = ((offsets.y + buffer) % viewHeight + viewHeight) % viewHeight - buffer;
+      }
+    }
+
+    state.weatherOffsets[idx] = offsets;
+  });
+}
+
 function update() {
   if (!state.world || !state.selfId) {
     return;
@@ -3121,94 +3244,6 @@ function update() {
   let moveX = 0;
   if (state.keys.has("a") || state.keys.has("arrowleft")) moveX -= 1;
   if (state.keys.has("d") || state.keys.has("arrowright")) moveX += 1;
-  // vertical movement input for parallax (w/s or up/down)
-  let moveY = 0;
-  if (state.keys.has("w") || state.keys.has("arrowup")) moveY -= 1;
-  if (state.keys.has("s") || state.keys.has("arrowdown")) moveY += 1;
-
-    // update weather layer offsets (scrolling/parallax)
-    if (state.world) {
-      const id = Number(state.world.weather || 0);
-      const def = state.weatherDefs.get(id);
-      if (def && Array.isArray(def.LAYERS)) {
-        state.weatherOffsets = state.weatherOffsets || [];
-        def.LAYERS.forEach((layer, idx) => {
-          // seed the runtime offset with the layer's authored starting position
-          // (atlas layers store this in offsetX/offsetY) so it doesn't always start at 0,0
-          const offs = state.weatherOffsets[idx] || { x: Number(layer.offsetX) || 0, y: Number(layer.offsetY) || 0 };
-          const px = Number(layer.PARALLAX_X || 1);
-          const py = Number(layer.PARALLAX_Y || 1);
-          const sx = Number(layer.SCROLL_X || 0);
-          const sy = Number(layer.SCROLL_Y || 0);
-
-          // SCROLL_X/Y drive autonomous scrolling (pixels per second)
-          offs.x += sx * deltaSeconds;
-          offs.y += sy * deltaSeconds;
-
-          // camera/player contribution: when the player moves, layers with high parallax
-          // should shift slightly (opposite to camera) to create parallax effect.
-          // rel = 1 - parallax (so parallax=1 => rel=0 => no camera movement; parallax=0 => rel=1 => full camera movement)
-          // use current input-derived movement (moveX) so parallax reacts immediately
-          // moveX is the horizontal input (-1..1) computed earlier in this update tick
-          try {
-            // Prefer actual player/camera velocity so parallax doesn't move
-            // when input is blocked by collisions (e.g. walking into walls).
-            let camVx = 0;
-            if (state && state.velocity && typeof state.velocity.x === 'number') {
-              camVx = state.velocity.x;
-            } else {
-              camVx = (typeof moveX !== 'undefined' ? moveX * (typeof HORIZONTAL_SPEED !== 'undefined' ? HORIZONTAL_SPEED : 0) : 0);
-            }
-
-            // vertical: prefer physics velocity (jump/fall) as before
-            let camVy = 0;
-            if (state && state.velocity && typeof state.velocity.y === 'number') {
-              camVy = state.velocity.y;
-            } else {
-              camVy = (typeof moveY !== 'undefined' ? moveY * (typeof HORIZONTAL_SPEED !== 'undefined' ? HORIZONTAL_SPEED : 0) : 0);
-            }
-
-            const relX = 1 - px;
-            const relY = 1 - py;
-            // small multiplier to keep motion subtle in-game
-            const CAM_FACTOR = 0.5;
-            offs.x += -camVx * deltaSeconds * relX * CAM_FACTOR;
-            offs.y += -camVy * deltaSeconds * relY * CAM_FACTOR;
-          } catch (e) {
-            // ignore if state.velocity/HORIZONTAL_SPEED not available
-          }
-          // clamp offsets when looping so they don't drift to huge numbers
-          if (layer.LOOP_X) {
-            if (layer.TILE) {
-              const baseW = layer.TYPE === "atlas" ? Number(layer.ATLAS_TEXTURE?.w || 0) : Number(layer.RECT?.w || 0);
-              const scale = layer.TYPE === "atlas" ? Number(layer.SCALE || 1) : 1;
-              const w = Math.max(1, baseW * (isFinite(scale) ? scale : 1));
-              if (w) offs.x = ((offs.x % w) + w) % w;
-            } else {
-              // wrap mode: bound by view width plus buffer
-              const buf = Number(layer.WRAP_BUFFER || 0);
-              const viewW = (canvas.width || 0) + buf * 2;
-              if (viewW) offs.x = ((offs.x + buf) % viewW + viewW) % viewW - buf;
-            }
-          }
-          if (layer.LOOP_Y) {
-            if (layer.TILE) {
-              const baseH = layer.TYPE === "atlas" ? Number(layer.ATLAS_TEXTURE?.h || 0) : Number(layer.RECT?.h || 0);
-              const scaleY = layer.TYPE === "atlas" ? Number(layer.SCALE || 1) : 1;
-              const h = Math.max(1, baseH * (isFinite(scaleY) ? scaleY : 1));
-              if (h) offs.y = ((offs.y % h) + h) % h;
-            } else {
-              const buf = Number(layer.WRAP_BUFFER || 0);
-              const viewH = (canvas.height || 0) + buf * 2;
-              if (viewH) offs.y = ((offs.y + buf) % viewH + viewH) % viewH - buf;
-            }
-          }
-          state.weatherOffsets[idx] = offs;
-        });
-      }
-    }
-  
-
   if (state.flyEnabled) {
     let moveY = 0;
     if (state.keys.has("w") || state.keys.has("arrowup") || state.keys.has(" ")) moveY -= 1;
@@ -3321,6 +3356,11 @@ function update() {
   const minCameraY = Math.min(CAMERA_EDGE_INSET, maxCameraY);
   state.camera.x = Math.max(minCameraX, Math.min(state.camera.x, maxCameraX));
   state.camera.y = Math.max(minCameraY, Math.min(state.camera.y, maxCameraY));
+  advanceWeatherLayers(
+    deltaSeconds,
+    state.camera.x + viewportWorldW / 2,
+    state.camera.y + viewportWorldH / 2,
+  );
 }
 
 function drawWorld() {
@@ -3857,7 +3897,7 @@ function drawWeather(frontOnly = false) {
 
   const layers = Array.isArray(def.LAYERS) ? def.LAYERS : [];
   layers.forEach((layer, idx) => {
-    if (!!layer.IN_FRONT !== !!frontOnly) return; // skip layers not in this pass
+    if (layer.VISIBLE === false || !!layer.IN_FRONT !== !!frontOnly) return;
     let offs = (state.weatherOffsets && state.weatherOffsets[idx]) || { x: 0, y: 0 };
     const type = layer.TYPE || "atlas";
     if (type === "color") {

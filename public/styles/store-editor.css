@@ -41,14 +41,18 @@ textarea { width: 100%; min-height: 72px; padding: 7px 9px; resize: vertical; }
 .thumbnailUploadLabel { width: 100%; font-size: .78rem !important; }
 .thumbnailUploadLabel input { min-height: 34px; padding: 5px; font-size: .72rem; }
 .entryFields { display: grid; gap: 12px; }
+.entryFields small { color: #9eb0bd; font-size: .76rem; line-height: 1.35; }
 .entryFields [hidden], .bundleDraftPanel[hidden] { display: none; }
 .bundleDraftPanel { margin-top: 14px; padding: 12px; border: 1px solid #344552; border-radius: 9px; background: #111a22; }
 .bundleDraftPanel h3 { margin: 0 0 8px; font-size: .95rem; }
+.bundleDraftPanel > p { margin: 0 0 10px; }
 #bundleDraftList { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
 .bundleDraftRow { display: grid; grid-template-columns: 48px minmax(0, 1fr) 84px auto; align-items: center; gap: 10px; color: #d8e4eb; }
+.bundleDraftRow.lootBundleDraftRow { grid-template-columns: 48px minmax(0, 1fr) 84px 104px auto; }
 .bundleDraftRow span { overflow-wrap: anywhere; }
+.bundleDraftField { display: grid; gap: 3px; color: #9eb0bd; font-size: .7rem; }
 .bundleDraftPreview { width: 48px; height: 48px; border: 1px solid #344552; border-radius: 7px; background: #17232e; image-rendering: pixelated; }
-.bundleDraftRow input { width: 84px; min-height: 34px; }
+.bundleDraftRow input { width: 100%; min-height: 34px; }
 .bundleDraftRow button { min-height: 34px; padding: 5px 9px; background: #7f2936; border-color: #aa4655; }
 .sectionHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .sectionHeading p { margin: 0; }
@@ -73,3 +77,11 @@ textarea { width: 100%; min-height: 72px; padding: 7px 9px; resize: vertical; }
 .emptyMessage { margin: 16px 0 4px; color: #9eb0bd; text-align: center; }
 @media (max-width: 1050px) { .addGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .addGrid { grid-template-columns: 1fr; } .previewColumn { grid-row: 3; } .toolbar { align-items: flex-start; } }
+@media (max-width: 640px) {
+  .bundleDraftRow, .bundleDraftRow.lootBundleDraftRow { grid-template-columns: 40px minmax(0, 1fr) 76px; gap: 7px; }
+  .bundleDraftPreview { width: 40px; height: 40px; }
+  .bundleDraftField { grid-row: 2; }
+  .bundleDraftRow .bundleDraftField:nth-of-type(1) { grid-column: 2; }
+  .bundleDraftRow .bundleDraftField:nth-of-type(2) { grid-column: 3; }
+  .bundleDraftRow button { grid-column: 3; grid-row: 3; }
+}

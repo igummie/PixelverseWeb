@@ -800,11 +800,11 @@ def compact_block_for_storage(block: dict[str, Any]) -> dict[str, Any]:
                 continue
             if (
                 not _is_finite_numeric(value)
-                or not 0 <= value <= 100
+                or not 0 <= value <= 200
             ):
                 raise HTTPException(
                     status_code=400,
-                    detail="BOUNCE_STRENGTH must be a number from 0 to 100.",
+                    detail="BOUNCE_STRENGTH must be a number from 0 to 200.",
                 )
             next_value = float(value)
         if key in SOUND_TYPE_FIELDS:
@@ -1263,9 +1263,10 @@ def sanitize_weather_entry(value: Any) -> dict[str, Any] | None:
                 continue
             typ = str(raw.get("TYPE", "atlas")).lower()
             common: dict[str, Any] = {}
+            common["VISIBLE"] = bool(raw.get("VISIBLE", True))
             # parse universal effects (robustly accept numbers, strings, or structured objects)
-            common["PARALLAX_X"] = round(_extract_number(raw.get("PARALLAX_X", 0), 0) or 0, 4)
-            common["PARALLAX_Y"] = round(_extract_number(raw.get("PARALLAX_Y", 0), 0) or 0, 4)
+            common["PARALLAX_X"] = round(_extract_number(raw.get("PARALLAX_X", 1), 1), 4)
+            common["PARALLAX_Y"] = round(_extract_number(raw.get("PARALLAX_Y", 1), 1), 4)
             common["SCROLL_X"] = round(_extract_number(raw.get("SCROLL_X", 0), 0) or 0, 4)
             common["SCROLL_Y"] = round(_extract_number(raw.get("SCROLL_Y", 0), 0) or 0, 4)
             common["LOOP_X"] = bool(raw.get("LOOP_X", False))

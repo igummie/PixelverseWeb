@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Pixelverse pre-pre</title>
-    <link rel="stylesheet" href="/styles/index.css?v=7" />
+    <link rel="stylesheet" href="/styles/index.css?v=8" />
   </head>
   <body>
     <section id="mainScreen" class="screen active">
@@ -153,6 +153,18 @@
             </section>
           </section>
         </div>
+        <dialog id="lootRewardDialog" class="lootRewardDialog" aria-labelledby="lootRewardTitle">
+          <section class="lootRewardPanel">
+            <header class="lootRewardHeader">
+              <div>
+                <h2 id="lootRewardTitle">Loot bundle opened!</h2>
+                <p id="lootRewardName"></p>
+              </div>
+              <button id="lootRewardCloseBtn" type="button">Close</button>
+            </header>
+            <div id="lootRewardContents" class="storeDetailContents lootRewardContents"></div>
+          </section>
+        </dialog>
         <div id="debugOverlay" class="debugOverlay hidden">
           <div class="debugHead">
             <strong>Debug</strong>
@@ -208,7 +220,7 @@
         </div>
         <div id="worldLockToolbar" class="worldLockToolbar hidden" aria-live="polite">
           <strong>World edit overlay</strong>
-          <span id="worldLockStatus">Press Tab to toggle this overlay.</span>z
+          <span id="worldLockStatus">Press Tab to toggle this overlay.</span>
           <button id="placeWorldLockBtn" type="button">Place World Lock</button>
         </div>
         <div id="inventoryOverlayRegion" class="inventoryOverlayRegion">

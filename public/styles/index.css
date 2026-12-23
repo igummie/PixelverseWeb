@@ -860,6 +860,49 @@
         display: none;
       }
 
+      .lootRewardDialog {
+        width: min(620px, calc(100vw - 28px));
+        max-height: min(80vh, 720px);
+        padding: 18px;
+        overflow: auto;
+        border: 1px solid rgba(148, 163, 184, .55);
+        border-radius: 12px;
+        background: #101923;
+        color: #f8fafc;
+      }
+
+      .lootRewardDialog::backdrop {
+        background: rgba(3, 8, 14, .78);
+      }
+
+      .lootRewardPanel {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .lootRewardHeader {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .lootRewardHeader h2,
+      .lootRewardHeader p {
+        margin: 0;
+      }
+
+      .lootRewardHeader p {
+        margin-top: 5px;
+        color: #cbd5e1;
+      }
+
+      .lootRewardContents {
+        max-height: 55vh;
+        overflow-y: auto;
+      }
+
       .storePanel {
         display: flex;
         flex-direction: column;

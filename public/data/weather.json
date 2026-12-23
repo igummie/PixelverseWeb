@@ -15,8 +15,9 @@
             "h": 200
           },
           "ROTATION": 122.0,
-          "PARALLAX_X": 0,
-          "PARALLAX_Y": 0,
+          "VISIBLE": true,
+          "PARALLAX_X": 0.0,
+          "PARALLAX_Y": 0.0,
           "SCROLL_X": 200.0,
           "SCROLL_Y": 0,
           "LOOP_X": true,
@@ -35,8 +36,9 @@
             "w": 200,
             "h": 200
           },
-          "PARALLAX_X": -10.0,
-          "PARALLAX_Y": -10.0,
+          "VISIBLE": true,
+          "PARALLAX_X": -0.1,
+          "PARALLAX_Y": 0.5,
           "SCROLL_X": 0,
           "SCROLL_Y": 0,
           "LOOP_X": true,
@@ -54,8 +56,9 @@
             "w": 64,
             "h": 64
           },
-          "PARALLAX_X": 0,
-          "PARALLAX_Y": 0,
+          "VISIBLE": false,
+          "PARALLAX_X": 0.0,
+          "PARALLAX_Y": 0.0,
           "SCROLL_X": 123.9,
           "SCROLL_Y": 175.9,
           "LOOP_X": true,
@@ -85,20 +88,35 @@
       "NAME": "WOOD",
       "LAYERS": [
         {
-          "TYPE": "atlas",
-          "ATLAS_ID": 0,
-          "ATLAS_TEXTURE": {
-            "x": 80,
-            "y": 16,
-            "w": 16,
-            "h": 16
-          },
-          "PARALLAX_X": -20.0,
-          "PARALLAX_Y": -20.0,
+          "TYPE": "color",
+          "COLOR": "#67d897",
+          "VISIBLE": true,
+          "PARALLAX_X": 1.0,
+          "PARALLAX_Y": 1.0,
           "SCROLL_X": 0,
           "SCROLL_Y": 0,
           "LOOP_X": true,
-          "LOOP_Y": false,
+          "LOOP_Y": true,
+          "TILE": false,
+          "WRAP_BUFFER": 0,
+          "IN_FRONT": false
+        },
+        {
+          "TYPE": "atlas",
+          "ATLAS_ID": "backgrounds1",
+          "ATLAS_TEXTURE": {
+            "x": 320,
+            "y": 64,
+            "w": 64,
+            "h": 64
+          },
+          "VISIBLE": true,
+          "PARALLAX_X": -10.0,
+          "PARALLAX_Y": -10.0,
+          "SCROLL_X": 0,
+          "SCROLL_Y": 0,
+          "LOOP_X": true,
+          "LOOP_Y": true,
           "TILE": true,
           "WRAP_BUFFER": 0,
           "IN_FRONT": false,
@@ -137,6 +155,12 @@
       "NAME": "BACKGROUNDS1",
       "SRC": "/assets/atlases/BACKGROUNDS1.png",
       "TILE_SIZE": 64
+    },
+    {
+      "ATLAS_ID": "hazards",
+      "NAME": "HAZARDS",
+      "SRC": "/assets/atlases/hazards.svg",
+      "TILE_SIZE": 32
     }
   ],
   "backgrounds": []

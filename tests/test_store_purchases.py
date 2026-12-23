@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
+import app
 from modules import player_data
 
 
@@ -122,4 +123,31 @@ class StorePurchaseTests(unittest.TestCase):
 
         self.assertEqual(player_data.get_user_gems(self.user_id), 100)
         self.assertEqual(player_data.get_user_inventory(self.user_id), {})
+
+    def test_loot_bundle_inventory_uses_only_the_selected_item_types(self) -> None:
+        entry = {
+            "selectionCount": 2,
+            "items": [
+                {"itemType": "seed", "itemId": item_id, "count": 5, "chanceWeight": 1}
+                for item_id in range(43, 54)
+            ],
+        }
+        with patch.object(app.secrets, "randbelow", side_effect=[0, 0]):
+            selected = app.select_store_bundle_contents(entry)
+        purchase_contents = [
+            (item["itemType"], item["itemId"], item["count"])
+            for item in selected
+        ]
+
+        player_data.set_user_inventory_slots(self.user_id, 1)
+        with self.assertRaisesRegex(ValueError, "Not enough inventory space"):
+            player_data.purchase_profile_store_items("user", self.user_id, purchase_contents, 25)
+        self.assertEqual(player_data.get_user_gems(self.user_id), 100)
+
+        player_data.set_user_inventory_slots(self.user_id, 2)
+        gems, inventory = player_data.purchase_profile_store_items(
+            "user", self.user_id, purchase_contents, 25
+        )
+        self.assertEqual(gems, 75)
+        self.assertEqual(inventory, {"seed:43": 5, "seed:44": 5})
 

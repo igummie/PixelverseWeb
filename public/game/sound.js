@@ -90,7 +90,7 @@ export function createGameSoundController() {
     }
   }
 
-  async function play(slot, position, listenerPosition = position) {
+  async function play(slot, position = null, listenerPosition = position) {
     try {
       if (!loadPromise) {
         await load();
@@ -113,32 +113,36 @@ export function createGameSoundController() {
 
       const buffer = await loadBuffer(url, context);
       const source = context.createBufferSource();
-      const panner = context.createPanner();
-      const falloff = falloffs[slot] && typeof falloffs[slot] === "object"
-        ? falloffs[slot]
-        : {};
-      const sourceX = Number(position?.x) || 0;
-      const sourceY = Number(position?.y) || 0;
-      const listenerX = Number(listenerPosition?.x) || 0;
-      const listenerY = Number(listenerPosition?.y) || 0;
-      const referenceDistance = Number(falloff.referenceDistanceTiles);
-      const rolloffFactor = Number(falloff.rolloffFactor);
-      const maxDistance = Number(falloff.maxDistanceTiles);
-      panner.panningModel = "HRTF";
-      panner.distanceModel = "inverse";
-      panner.refDistance = Number.isFinite(referenceDistance) ? referenceDistance : 1;
-      panner.maxDistance = Number.isFinite(maxDistance) ? maxDistance : 128;
-      panner.rolloffFactor = Number.isFinite(rolloffFactor) ? rolloffFactor : 0.25;
-      if (panner.positionX) {
-        panner.positionX.value = sourceX - listenerX;
-        panner.positionY.value = 0;
-        panner.positionZ.value = sourceY - listenerY;
-      } else {
-        panner.setPosition(sourceX - listenerX, 0, sourceY - listenerY);
-      }
       source.buffer = buffer;
-      source.connect(panner);
-      panner.connect(context.destination);
+      if (position === null) {
+        source.connect(context.destination);
+      } else {
+        const panner = context.createPanner();
+        const falloff = falloffs[slot] && typeof falloffs[slot] === "object"
+          ? falloffs[slot]
+          : {};
+        const sourceX = Number(position?.x) || 0;
+        const sourceY = Number(position?.y) || 0;
+        const listenerX = Number(listenerPosition?.x) || 0;
+        const listenerY = Number(listenerPosition?.y) || 0;
+        const referenceDistance = Number(falloff.referenceDistanceTiles);
+        const rolloffFactor = Number(falloff.rolloffFactor);
+        const maxDistance = Number(falloff.maxDistanceTiles);
+        panner.panningModel = "HRTF";
+        panner.distanceModel = "inverse";
+        panner.refDistance = Number.isFinite(referenceDistance) ? referenceDistance : 1;
+        panner.maxDistance = Number.isFinite(maxDistance) ? maxDistance : 128;
+        panner.rolloffFactor = Number.isFinite(rolloffFactor) ? rolloffFactor : 0.25;
+        if (panner.positionX) {
+          panner.positionX.value = sourceX - listenerX;
+          panner.positionY.value = 0;
+          panner.positionZ.value = sourceY - listenerY;
+        } else {
+          panner.setPosition(sourceX - listenerX, 0, sourceY - listenerY);
+        }
+        source.connect(panner);
+        panner.connect(context.destination);
+      }
       source.start();
     } catch (error) {
       console.warn(`[sound] Could not play ${slot}.`, error);

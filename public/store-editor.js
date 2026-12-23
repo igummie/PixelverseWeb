@@ -15,7 +15,13 @@ const createBundleBtn = document.getElementById("createBundleBtn");
 const cancelBundleEditBtn = document.getElementById("cancelBundleEditBtn");
 const bundleCountField = document.getElementById("bundleCountField");
 const bundleCountInput = document.getElementById("bundleCountInput");
+const bundleModeField = document.getElementById("bundleModeField");
+const bundleModeSelect = document.getElementById("bundleModeSelect");
+const bundleSelectionCountField = document.getElementById("bundleSelectionCountField");
+const bundleSelectionCountInput = document.getElementById("bundleSelectionCountInput");
 const bundleDraftPanel = document.getElementById("bundleDraftPanel");
+const bundleDraftHeading = document.getElementById("bundleDraftHeading");
+const bundleChanceHelp = document.getElementById("bundleChanceHelp");
 const bundleDraftList = document.getElementById("bundleDraftList");
 const bundleDraftEmpty = document.getElementById("bundleDraftEmpty");
 const entriesGrid = document.getElementById("entriesGrid");
@@ -270,23 +276,32 @@ function renderCatalog() {
 function updateSelectedPreview() {
   const item = selectedItem();
   const isBundle = entryTypeSelect.value === "bundle";
+  const isLootBundle = isBundle && bundleModeSelect.value === "loot";
   entryTypeSelect.disabled = Boolean(state.editingBundleId);
   entryEditorHeading.textContent = state.editingBundleId ? "Edit bundle" : "Add a store entry";
   bundleCountField.hidden = !isBundle;
+  bundleModeField.hidden = !isBundle;
+  bundleSelectionCountField.hidden = !isLootBundle;
   bundleDraftPanel.hidden = !isBundle;
+  bundleChanceHelp.hidden = !isLootBundle;
+  bundleDraftHeading.textContent = isLootBundle ? "Loot bundle options" : "Bundle contents";
   addBtn.textContent = isBundle ? "Add item to bundle" : "Add to store";
   createBundleBtn.hidden = !isBundle;
-  createBundleBtn.textContent = state.editingBundleId ? "Save bundle changes" : "Create bundle";
+  createBundleBtn.textContent = state.editingBundleId ? "Apply bundle changes" : "Create bundle";
   createBundleBtn.disabled = !state.bundleDraft.length;
   cancelBundleEditBtn.hidden = !state.editingBundleId;
-  addBtn.disabled = !item || (isBundle && state.bundleDraft.length >= 100);
+  addBtn.disabled = !item || (isBundle && (
+    state.bundleDraft.length >= 100 || !isValidBundleQuantity()
+  ));
   selectedPricePreview.textContent = String(Math.max(0, Number(priceInput.value) || 0));
   if (!isBundle && !item) {
     const context = selectedPreview.getContext("2d");
     context.clearRect(0, 0, selectedPreview.width, selectedPreview.height);
   } else if (isBundle) {
     selectedName.textContent = nameInput.value.trim() || "New bundle";
-    selectedKind.textContent = `${state.bundleDraft.length} distinct item${state.bundleDraft.length === 1 ? "" : "s"}`;
+    selectedKind.textContent = isLootBundle
+      ? `Pick ${Number(bundleSelectionCountInput.value) || 0} different types from ${state.bundleDraft.length} options`
+      : `${state.bundleDraft.length} distinct contents`;
     nameInput.placeholder = "Bundle name";
     if (state.draftThumbnailUrl) void drawCustomThumbnail(selectedPreview, state.draftThumbnailUrl);
     else void drawBundle(selectedPreview, state.bundleDraft);
@@ -305,7 +320,7 @@ function renderBundleDraft() {
   state.bundleDraft.forEach((content, index) => {
     const item = itemByKey(itemKey(content));
     const row = document.createElement("li");
-    row.className = "bundleDraftRow";
+    row.className = `bundleDraftRow${bundleModeSelect.value === "loot" ? " lootBundleDraftRow" : ""}`;
     const preview = document.createElement("canvas");
     preview.className = "bundleDraftPreview";
     preview.width = 48;
@@ -313,7 +328,11 @@ function renderBundleDraft() {
     if (item) void drawItem(preview, item);
     const label = document.createElement("span");
     label.textContent = `${item?.name || content.name || `${content.itemType} ${content.itemId}`}`;
+    const quantityLabel = document.createElement("label");
+    quantityLabel.className = "bundleDraftField";
+    quantityLabel.textContent = "Quantity";
     const quantity = document.createElement("input");
+    quantity.className = "bundleDraftQuantity";
     quantity.type = "number";
     quantity.min = "1";
     quantity.max = "999";
@@ -321,13 +340,40 @@ function renderBundleDraft() {
     quantity.required = true;
     quantity.value = String(content.count);
     quantity.setAttribute("aria-label", `Quantity of ${label.textContent}`);
+    quantityLabel.append(quantity);
     quantity.addEventListener("input", () => {
       const nextCount = Number(quantity.value);
       if (Number.isInteger(nextCount) && nextCount >= 1 && nextCount <= 999) {
         content.count = nextCount;
         updateSelectedPreview();
+        if (status.textContent === "Bundle quantities must be whole numbers from 1 to 999.") {
+          setStatus("");
+        }
       } else {
         setStatus("Bundle quantities must be whole numbers from 1 to 999.", true);
+      }
+    });
+    const chanceLabel = document.createElement("label");
+    chanceLabel.className = "bundleDraftField";
+    chanceLabel.textContent = "Chance weight";
+    chanceLabel.hidden = bundleModeSelect.value !== "loot";
+    const chanceWeight = document.createElement("input");
+    chanceWeight.className = "bundleDraftChanceWeight";
+    chanceWeight.type = "number";
+    chanceWeight.min = "0";
+    chanceWeight.max = "1000000";
+    chanceWeight.step = "1";
+    chanceWeight.required = true;
+    chanceWeight.value = String(content.chanceWeight ?? 1);
+    chanceWeight.setAttribute("aria-label", `Chance weight for ${label.textContent}`);
+    chanceLabel.append(chanceWeight);
+    chanceWeight.addEventListener("input", () => {
+      const nextWeight = Number(chanceWeight.value);
+      if (Number.isInteger(nextWeight) && nextWeight >= 0 && nextWeight <= 1000000) {
+        content.chanceWeight = nextWeight;
+        updateSelectedPreview();
+      } else {
+        setStatus("Chance weights must be whole numbers from 0 to 1,000,000.", true);
       }
     });
     const remove = document.createElement("button");
@@ -338,7 +384,7 @@ function renderBundleDraft() {
       updateSelectedPreview();
       renderBundleDraft();
     });
-    row.append(preview, label, quantity, remove);
+    row.append(preview, label, quantityLabel, chanceLabel, remove);
     bundleDraftList.append(row);
   });
 }
@@ -391,7 +437,9 @@ function renderEntries() {
     const meta = document.createElement("div");
     meta.className = "entryMeta";
     meta.textContent = entry.kind === "bundle"
-      ? `Bundle · ${(entry.items || []).reduce((total, content) => total + content.count, 0)} items`
+      ? Number.isInteger(entry.selectionCount)
+        ? `Loot bundle · pick ${entry.selectionCount} of ${(entry.items || []).length} types`
+        : `Bundle · ${(entry.items || []).reduce((total, content) => total + content.count, 0)} items`
       : `${entry.itemType} #${entry.itemId}`;
 
     let contentsDetails = null;
@@ -399,12 +447,13 @@ function renderEntries() {
       contentsDetails = document.createElement("details");
       contentsDetails.className = "bundleContents";
       const summary = document.createElement("summary");
-      summary.textContent = "Bundle contents";
+      summary.textContent = Number.isInteger(entry.selectionCount) ? "Loot bundle options" : "Bundle contents";
       const list = document.createElement("ul");
       for (const content of entry.items || []) {
         const row = document.createElement("li");
         const contentItem = itemByKey(itemKey(content));
-        row.textContent = `${contentItem?.name || content.name || `${content.itemType} ${content.itemId}`} × ${content.count}`;
+        row.textContent = `${contentItem?.name || content.name || `${content.itemType} ${content.itemId}`} × ${content.count}` +
+          (Number.isInteger(entry.selectionCount) ? ` · weight ${content.chanceWeight ?? 1}` : "");
         list.append(row);
       }
       contentsDetails.append(summary, list);
@@ -478,7 +527,7 @@ function addSelectedItem() {
   if (entryTypeSelect.value === "bundle") {
     if (!item) return;
     const count = Number(bundleCountInput.value);
-    if (!Number.isInteger(count) || count < 1 || count > 999) {
+    if (!isValidBundleQuantity()) {
       setStatus("Bundle quantities must be whole numbers from 1 to 999.", true);
       return;
     }
@@ -494,6 +543,7 @@ function addSelectedItem() {
         itemType: item.itemType,
         itemId: item.itemId,
         count,
+        chanceWeight: 1,
       });
     }
     updateSelectedPreview();
@@ -549,9 +599,11 @@ function createBundle() {
     setStatus("Bundle quantities must be whole numbers from 1 to 999.", true);
     return;
   }
+  const selectionCount = validateBundleSelectionCount();
+  if (selectionCount === undefined) return;
   const bundleId = globalThis.crypto?.randomUUID?.().replace(/-/g, "") ||
     `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  state.items.push({
+  const bundle = {
     kind: "bundle",
     bundleId,
     storeId: "",
@@ -560,9 +612,13 @@ function createBundle() {
     price,
     thumbnailUrl: state.draftThumbnailUrl || null,
     items: state.bundleDraft.map((content) => ({ ...content })),
-  });
+  };
+  if (selectionCount !== null) bundle.selectionCount = selectionCount;
+  state.items.push(bundle);
   state.bundleDraft = [];
   state.draftThumbnailUrl = "";
+  bundleModeSelect.value = "fixed";
+  bundleSelectionCountInput.value = "1";
   thumbnailInput.value = "";
   nameInput.value = "";
   descriptionInput.value = "";
@@ -583,9 +639,14 @@ function editBundle(entry) {
   }
 
   state.editingBundleId = entry.bundleId;
-  state.bundleDraft = (entry.items || []).map((content) => ({ ...content }));
+  state.bundleDraft = (entry.items || []).map((content) => ({
+    ...content,
+    chanceWeight: content.chanceWeight ?? 1,
+  }));
   state.draftThumbnailUrl = entry.thumbnailUrl || "";
   entryTypeSelect.value = "bundle";
+  bundleModeSelect.value = Number.isInteger(entry.selectionCount) ? "loot" : "fixed";
+  bundleSelectionCountInput.value = String(entry.selectionCount || 1);
   nameInput.value = entry.name || "";
   descriptionInput.value = entry.description || "";
   priceInput.value = String(entry.price);
@@ -623,16 +684,22 @@ function saveBundleEdits() {
     setStatus("Bundle quantities must be whole numbers from 1 to 999.", true);
     return false;
   }
+  const selectionCount = validateBundleSelectionCount();
+  if (selectionCount === undefined) return false;
 
   entry.name = nameInput.value.trim() || "Bundle";
   entry.description = descriptionInput.value.trim();
   entry.price = price;
   entry.thumbnailUrl = state.draftThumbnailUrl || null;
   entry.items = state.bundleDraft.map((content) => ({ ...content }));
+  if (selectionCount === null) delete entry.selectionCount;
+  else entry.selectionCount = selectionCount;
   state.editingBundleId = "";
   entryEditorHeading.textContent = "Add a store entry";
   state.bundleDraft = [];
   state.draftThumbnailUrl = "";
+  bundleModeSelect.value = "fixed";
+  bundleSelectionCountInput.value = "1";
   nameInput.value = "";
   descriptionInput.value = "";
   thumbnailInput.value = "";
@@ -641,12 +708,35 @@ function saveBundleEdits() {
   updateSelectedPreview();
   renderBundleDraft();
   renderEntries();
-  setStatus("Bundle changes are ready to save.");
+  setStatus("Bundle changes applied in the editor. Click Save store to persist them.");
   return true;
 }
 
 function hasInvalidBundleQuantities() {
-  return Array.from(bundleDraftList.querySelectorAll("input")).some((input) => !input.validity.valid);
+  const selectors = bundleModeSelect.value === "loot"
+    ? ".bundleDraftQuantity, .bundleDraftChanceWeight"
+    : ".bundleDraftQuantity";
+  return Array.from(bundleDraftList.querySelectorAll(selectors)).some((input) => !input.validity.valid);
+}
+
+function isValidBundleQuantity() {
+  const count = Number(bundleCountInput.value);
+  return bundleCountInput.value !== "" && Number.isInteger(count) && count >= 1 && count <= 999;
+}
+
+function validateBundleSelectionCount() {
+  if (bundleModeSelect.value !== "loot") return null;
+  const selectionCount = Number(bundleSelectionCountInput.value);
+  if (!Number.isInteger(selectionCount) || selectionCount < 1 || selectionCount > 100) {
+    setStatus("Choose a whole number of different item types from 1 to 100.", true);
+    return undefined;
+  }
+  const selectableCount = state.bundleDraft.filter((content) => Number(content.chanceWeight ?? 1) > 0).length;
+  if (selectionCount > selectableCount) {
+    setStatus("The selection count cannot exceed the number of items with a chance weight above zero.", true);
+    return undefined;
+  }
+  return selectionCount;
 }
 
 function cancelBundleEdit() {
@@ -655,6 +745,8 @@ function cancelBundleEdit() {
   entryEditorHeading.textContent = "Add a store entry";
   state.bundleDraft = [];
   state.draftThumbnailUrl = "";
+  bundleModeSelect.value = "fixed";
+  bundleSelectionCountInput.value = "1";
   nameInput.value = "";
   descriptionInput.value = "";
   priceInput.value = "0";
@@ -722,11 +814,15 @@ async function loadStore() {
       ...item,
       kind: item.kind || "item",
       description: item.description || "",
-      items: Array.isArray(item.items) ? item.items : [],
+      items: Array.isArray(item.items)
+        ? item.items.map((content) => ({ ...content, chanceWeight: content.chanceWeight ?? 1 }))
+        : [],
     }));
     state.bundleDraft = [];
     state.draftThumbnailUrl = "";
     state.editingBundleId = "";
+    bundleModeSelect.value = "fixed";
+    bundleSelectionCountInput.value = "1";
     state.dirty = false;
     renderCatalog();
     renderBundleDraft();
@@ -751,12 +847,24 @@ async function saveStore() {
     setStatus("Shop descriptions are limited to 500 characters.", true);
     return;
   }
-  if (state.items.some((item) => item.kind === "bundle" &&
-    (!item.items.length || item.items.some((content) =>
-      !Number.isInteger(content.count) || content.count < 1 || content.count > 999,
-    )),
-  )) {
-    setStatus("Every bundle must contain valid items and quantities.", true);
+  const invalidBundle = state.items.some((item) => {
+    if (item.kind !== "bundle") return false;
+    if (!Array.isArray(item.items) || !item.items.length) return true;
+    if (item.items.some((content) =>
+      !Number.isInteger(content.count) || content.count < 1 || content.count > 999
+    )) return true;
+    if (item.items.some((content) =>
+      !Number.isInteger(content.chanceWeight ?? 1) ||
+      (content.chanceWeight ?? 1) < 0 ||
+      (content.chanceWeight ?? 1) > 1000000
+    )) return true;
+    return item.selectionCount !== undefined && item.selectionCount !== null &&
+      (!Number.isInteger(item.selectionCount) ||
+        item.selectionCount < 1 ||
+        item.selectionCount > item.items.filter((content) => (content.chanceWeight ?? 1) > 0).length);
+  });
+  if (invalidBundle) {
+    setStatus("Every bundle must have valid quantities and chance weights; loot bundles need enough selectable item types.", true);
     return;
   }
   saveBtn.disabled = true;
@@ -783,6 +891,20 @@ entryTypeSelect.addEventListener("change", () => {
   updateSelectedPreview();
   renderBundleDraft();
 });
+bundleModeSelect.addEventListener("change", () => {
+  updateSelectedPreview();
+  renderBundleDraft();
+});
+bundleCountInput.addEventListener("input", () => {
+  updateSelectedPreview();
+  if (entryTypeSelect.value !== "bundle") return;
+  if (!isValidBundleQuantity()) {
+    setStatus("Bundle quantities must be whole numbers from 1 to 999.", true);
+  } else if (status.textContent === "Bundle quantities must be whole numbers from 1 to 999.") {
+    setStatus("");
+  }
+});
+bundleSelectionCountInput.addEventListener("input", updateSelectedPreview);
 priceInput.addEventListener("input", updateSelectedPreview);
 nameInput.addEventListener("input", updateSelectedPreview);
 thumbnailInput.addEventListener("change", async () => {

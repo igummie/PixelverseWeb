@@ -23,6 +23,17 @@ export function getDoorLabelAtPlayerTile(world, player, blockDefs) {
   return { tileX, tileY, label };
 }
 
+export function removeDoorConfigForNonDoorTile(world, index, tileId, blockDefs) {
+  const blockType = String(blockDefs.get(Number(tileId))?.BLOCK_TYPE || "").toUpperCase();
+  if (blockType === "DOOR_ENTERABLE" || blockType === "DOOR_WALKABLE") {
+    return;
+  }
+
+  if (world?.doorConfigs) {
+    delete world.doorConfigs[index];
+  }
+}
+
 export function getTreeAtPlayerTile(plantedTrees, player) {
   if (!plantedTrees || typeof plantedTrees.values !== "function" || !player) {
     return null;

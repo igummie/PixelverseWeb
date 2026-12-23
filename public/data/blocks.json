@@ -1045,10 +1045,17 @@
       "NAME": "LAVA",
       "BLOCK_TYPE": "HURT",
       "ATLAS_ID": "hazards",
-      "ATLAS_TEXTURE": { "x": 0, "y": 0, "w": 32, "h": 32 },
+      "ATLAS_TEXTURE": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
       "TOUGHNESS": 1,
       "DAMAGE": 40,
-      "BOUNCE_STRENGTH": 1,
+      "BOUNCE_STRENGTH": 2.0,
+      "PLACE_SOUND_TYPE": "generic",
+      "BREAK_SOUND_TYPE": "generic",
       "HURT_SOUND_TYPE": "burn",
       "GEM_CHANCE": 0,
       "GEM_AMOUNT": 0,
@@ -1064,7 +1071,12 @@
       "NAME": "DEATH_SPIKE",
       "BLOCK_TYPE": "DEATH",
       "ATLAS_ID": "hazards",
-      "ATLAS_TEXTURE": { "x": 32, "y": 0, "w": 32, "h": 32 },
+      "ATLAS_TEXTURE": {
+        "x": 32,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
       "TOUGHNESS": 1,
       "DEATH_SOUND_TYPE": "sting",
       "GEM_CHANCE": 0,
@@ -1081,10 +1093,22 @@
       "NAME": "BOUNCY_MUSHROOM",
       "BLOCK_TYPE": "BOUNCE",
       "ATLAS_ID": "hazards",
-      "ATLAS_TEXTURE": { "x": 64, "y": 0, "w": 32, "h": 32 },
-      "TRIGGERED_ATLAS_TEXTURE": { "x": 64, "y": 32, "w": 32, "h": 32 },
+      "ATLAS_TEXTURE": {
+        "x": 64,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "TRIGGERED_ATLAS_TEXTURE": {
+        "x": 64,
+        "y": 32,
+        "w": 32,
+        "h": 32
+      },
       "TOUGHNESS": 1,
-      "BOUNCE_STRENGTH": 10,
+      "BOUNCE_STRENGTH": 200.0,
+      "PLACE_SOUND_TYPE": "generic",
+      "BREAK_SOUND_TYPE": "generic",
       "BOUNCE_SOUND_TYPE": "boing",
       "GEM_CHANCE": 0,
       "GEM_AMOUNT": 0,
@@ -1100,10 +1124,20 @@
       "NAME": "PINBALL_BUMPER",
       "BLOCK_TYPE": "BOUNCE_ROUND",
       "ATLAS_ID": "hazards",
-      "ATLAS_TEXTURE": { "x": 96, "y": 0, "w": 32, "h": 32 },
-      "TRIGGERED_ATLAS_TEXTURE": { "x": 96, "y": 32, "w": 32, "h": 32 },
+      "ATLAS_TEXTURE": {
+        "x": 96,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "TRIGGERED_ATLAS_TEXTURE": {
+        "x": 96,
+        "y": 32,
+        "w": 32,
+        "h": 32
+      },
       "TOUGHNESS": 1,
-      "BOUNCE_STRENGTH": 3,
+      "BOUNCE_STRENGTH": 3.0,
       "BOUNCE_SOUND_TYPE": "boing",
       "GEM_CHANCE": 0,
       "GEM_AMOUNT": 0,

@@ -607,6 +607,7 @@ class StoreBundleContentBody(BaseModel):
     itemType: str = Field(min_length=1, max_length=16)
     itemId: StrictInt = Field(ge=0, le=1_000_000)
     count: StrictInt = Field(ge=1, le=999)
+    chanceWeight: StrictInt = Field(default=1, ge=0, le=1_000_000)
 
 
 class StoreBundleBody(BaseModel):
@@ -616,6 +617,7 @@ class StoreBundleBody(BaseModel):
     description: str = Field(default="", max_length=500)
     price: StrictInt = Field(ge=0, le=999_999_999)
     items: list[StoreBundleContentBody] = Field(min_length=1, max_length=100)
+    selectionCount: StrictInt | None = Field(default=None, ge=1, le=100)
     thumbnailUrl: str | None = Field(default=None, max_length=128)
 
 
@@ -635,6 +637,50 @@ def store_entry_id(entry: dict[str, Any]) -> str | None:
     if item_type in {"block", "seed"} and isinstance(item_id, int) and not isinstance(item_id, bool) and item_id >= 0:
         return f"{item_type}:{item_id}"
     return None
+
+
+def select_store_bundle_contents(entry: dict[str, Any]) -> list[dict[str, Any]]:
+    contents = entry.get("items")
+    if not isinstance(contents, list) or not contents:
+        raise ValueError("This bundle has no valid contents.")
+    if "selectionCount" not in entry:
+        if any(not isinstance(content, dict) for content in contents):
+            raise ValueError("This bundle has invalid contents.")
+        return contents
+
+    selection_count = entry.get("selectionCount")
+    if (
+        isinstance(selection_count, bool)
+        or not isinstance(selection_count, int)
+        or selection_count < 1
+        or selection_count > len(contents)
+    ):
+        raise ValueError("This bundle has an invalid number of item types to select.")
+
+    candidates: list[tuple[dict[str, Any], int]] = []
+    for content in contents:
+        if not isinstance(content, dict):
+            raise ValueError("This bundle has invalid contents.")
+        weight = content.get("chanceWeight", 1)
+        if isinstance(weight, bool) or not isinstance(weight, int) or not 0 <= weight <= 1_000_000:
+            raise ValueError("This bundle has an invalid item chance weight.")
+        if weight > 0:
+            candidates.append((content, weight))
+
+    if selection_count > len(candidates):
+        raise ValueError("This bundle does not have enough selectable item types.")
+
+    selected: list[dict[str, Any]] = []
+    for _ in range(selection_count):
+        total_weight = sum(weight for _, weight in candidates)
+        roll = secrets.randbelow(total_weight)
+        for index, (content, weight) in enumerate(candidates):
+            if roll < weight:
+                selected.append(content)
+                candidates.pop(index)
+                break
+            roll -= weight
+    return selected
 
 
 def validate_store_thumbnail_url(thumbnail_url: str | None) -> str | None:
@@ -2262,6 +2308,13 @@ def save_store_catalog(payload: SaveStoreBody) -> dict[str, Any]:
         if isinstance(entry, StoreBundleBody):
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", entry.bundleId):
                 raise HTTPException(status_code=400, detail="Bundle IDs may only contain letters, numbers, underscores, and hyphens.")
+            if entry.selectionCount is not None and entry.selectionCount > sum(
+                content.chanceWeight > 0 for content in entry.items
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="A loot bundle needs at least as many selectable item types as its selection count.",
+                )
             bundle_store_id = f"bundle:{entry.bundleId}"
             if bundle_store_id in seen_store_ids:
                 raise HTTPException(status_code=400, detail="Bundle IDs must be unique.")
@@ -2284,9 +2337,10 @@ def save_store_catalog(payload: SaveStoreBody) -> dict[str, Any]:
                     "itemType": item_type,
                     "itemId": content.itemId,
                     "count": content.count,
+                    "chanceWeight": content.chanceWeight,
                     "name": str((definition or {}).get("NAME", f"{item_type.title()} {content.itemId}")),
                 })
-            items.append({
+            saved_bundle = {
                 "kind": "bundle",
                 "bundleId": entry.bundleId,
                 "storeId": bundle_store_id,
@@ -2295,7 +2349,10 @@ def save_store_catalog(payload: SaveStoreBody) -> dict[str, Any]:
                 "price": entry.price,
                 "thumbnailUrl": validate_store_thumbnail_url(entry.thumbnailUrl),
                 "items": bundle_items,
-            })
+            }
+            if entry.selectionCount is not None:
+                saved_bundle["selectionCount"] = entry.selectionCount
+            items.append(saved_bundle)
             continue
 
         item_type = entry.itemType.strip().lower()
@@ -2891,6 +2948,16 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                 await ws_send(websocket, {"type": "inventory_slots", "inventorySlots": slots})
                 continue
 
+            if msg_type == "get_store_catalog":
+                await ws_send(
+                    websocket,
+                    {
+                        "type": "store_catalog_update",
+                        "store": load_store_catalog(),
+                    },
+                )
+                continue
+
             if msg_type == "buy_store_item":
                 player = world_cache.get(str(client.get("world_name") or ""), {}).get("players", {}).get(client_id)
                 if not isinstance(player, dict):
@@ -2947,20 +3014,26 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
 
                 try:
                     if store_entry.get("kind") == "bundle":
+                        selected_bundle_contents = select_store_bundle_contents(store_entry)
                         bundle_contents = [
                             (
                                 str(content.get("itemType") or ""),
                                 int(content.get("itemId", -1)),
                                 int(content.get("count", 0)),
                             )
-                            for content in store_entry.get("items", [])
-                            if isinstance(content, dict)
+                            for content in selected_bundle_contents
                         ]
                     else:
+                        selected_bundle_contents = [{
+                            "itemType": str(store_entry.get("itemType") or ""),
+                            "itemId": int(store_entry.get("itemId", -1)),
+                            "count": 1,
+                            "name": str(store_entry.get("name") or ""),
+                        }]
                         bundle_contents = [(
-                            str(store_entry.get("itemType") or ""),
-                            int(store_entry.get("itemId", -1)),
-                            1,
+                            selected_bundle_contents[0]["itemType"],
+                            selected_bundle_contents[0]["itemId"],
+                            selected_bundle_contents[0]["count"],
                         )]
                     gems, inventory = await asyncio.to_thread(
                         purchase_profile_store_items,
@@ -2984,6 +3057,19 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     "ok": True,
                     "storeId": store_entry_id(store_entry),
                     "name": str(store_entry.get("name") or ""),
+                    "isLootBundle": (
+                        store_entry.get("kind") == "bundle"
+                        and store_entry.get("selectionCount") is not None
+                    ),
+                    "contents": [
+                        {
+                            "itemType": str(content.get("itemType") or ""),
+                            "itemId": int(content.get("itemId", -1)),
+                            "count": int(content.get("count", 0)),
+                            "name": str(content.get("name") or ""),
+                        }
+                        for content in selected_bundle_contents
+                    ],
                 })
                 await ws_send(websocket, {"type": "gems_update", "gems": gems})
                 await ws_send(websocket, {
@@ -3271,6 +3357,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:  # pyright: ignore[r
                     player_id=client_id,
                     get_spawn_from_door=get_spawn_from_door,
                     broadcast_to_world=broadcast_to_world,
+                    announce_death=True,
                 )
                 if not did_respawn:
                     continue

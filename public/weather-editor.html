@@ -295,8 +295,9 @@
             <thead>
               <tr>
                 <th data-tooltip="Whether this layer draws an atlas texture, a flat color, or a shape">Type</th>
+                <th data-tooltip="Show or hide this layer in the preview and in-game">Visible</th>
                 <th data-tooltip="Atlas + texture rect for atlas layers, or color/shape fields for the other types, plus scale/opacity/rotation/flip/offset">Atlas / Coords / Color / Shape</th>
-                <th data-tooltip="How much the layer shifts opposite the camera as the player moves (1 = no parallax, 0 = follows camera fully)">Parallax</th>
+                <th data-tooltip="Camera response (1 = none, 0 = strongest); movement is scaled to tile units">Parallax</th>
                 <th data-tooltip="Constant autonomous scroll speed in pixels per second, independent of camera movement">Scroll</th>
                 <th data-tooltip="Enable wrapping/looping so the layer repeats horizontally (X) and/or vertically (Y)">Loop</th>
                 <th data-tooltip="Draw this layer above everything else (players, blocks) instead of behind the world">Front</th>
@@ -602,6 +603,7 @@
           PARALLAX_Y: 1,
           SCROLL_X: 0,
           SCROLL_Y: 0,
+          VISIBLE: true,
           LOOP_X: false,
           LOOP_Y: false,
           TILE: false,
@@ -704,6 +706,20 @@
           });
           typeCell.append(typeSel);
           tr.append(typeCell);
+
+          const visibleCell = document.createElement("td");
+          const visibleInput = document.createElement("input");
+          visibleInput.type = "checkbox";
+          visibleInput.setAttribute("aria-label", `show layer ${i + 1}`);
+          visibleInput.setAttribute("data-tooltip", "Show this layer in the preview and in-game");
+          visibleInput.checked = layer.VISIBLE !== false;
+          visibleInput.addEventListener("change", () => {
+            layer.VISIBLE = visibleInput.checked;
+            updatePreview();
+            updateJsonOutput();
+          });
+          visibleCell.append(visibleInput);
+          tr.append(visibleCell);
 
           // atlas/texture or color/shape cell
           const detailCell = document.createElement("td");
@@ -1020,7 +1036,7 @@
             min: -20,
             max: 20,
             step: 0.1,
-            value: layer.PARALLAX_X || 1,
+            value: layer.PARALLAX_X ?? 1,
             decimals: 1,
             onChange: (num) => {
               layer.PARALLAX_X = num;
@@ -1035,7 +1051,7 @@
             min: -20,
             max: 20,
             step: 0.1,
-            value: layer.PARALLAX_Y || 1,
+            value: layer.PARALLAX_Y ?? 1,
             decimals: 1,
             onChange: (num) => {
               layer.PARALLAX_Y = num;
@@ -1490,6 +1506,7 @@
       }
 
       function drawLayerToBuffer(ctx, layer, areaW, areaH, dpr) {
+        if (layer.VISIBLE === false) return;
         const type = layer.TYPE || "atlas";
         if (type === "color") {
           const col = normalizeTint(layer.COLOR) || "#000";
@@ -1671,9 +1688,18 @@
       // animation tick: includes camera simulation to better mimic walking through the world
       let lastTime = performance.now();
       let simStart = performance.now();
+      let previousSimCameraTileX = 0;
+      let previousSimCameraTileY = 0;
       function tick(time) {
         const dt = Math.max(0, (time - lastTime) / 1000);
         lastTime = time;
+        const simElapsed = (time - simStart) / 1000;
+        const simCameraTileX = Math.sin(simElapsed * 0.42) * 1.25;
+        const simCameraTileY = Math.sin(simElapsed * 0.31) * 0.625;
+        const simCameraDeltaX = simCameraTileX - previousSimCameraTileX;
+        const simCameraDeltaY = simCameraTileY - previousSimCameraTileY;
+        previousSimCameraTileX = simCameraTileX;
+        previousSimCameraTileY = simCameraTileY;
         const dpr = window.devicePixelRatio || 1; // needed for buffer math
         // ensure canvas dimensions are up to date (might change if container resized)
         ensureCanvasSize();
@@ -1682,14 +1708,15 @@
         if (state.current) {
           // only update offsets when simulation is active; pause freezes scrolling
           if (state.simulate) {
-            // when simulating, advance layers by their scroll speeds only
+            // Apply the same scroll and camera-relative parallax used in-game.
             state.current.LAYERS.forEach((layer) => {
-              // scroll contribution: SCROLL_X/Y are pixels-per-second
-              const scrollX = (layer.SCROLL_X || 0) * dt;
-              const scrollY = (layer.SCROLL_Y || 0) * dt;
+              const scrollX = (Number(layer.SCROLL_X) || 0) * dt;
+              const scrollY = (Number(layer.SCROLL_Y) || 0) * dt;
+              const parallaxX = Number(layer.PARALLAX_X ?? 1);
+              const parallaxY = Number(layer.PARALLAX_Y ?? 1);
 
-              layer.offsetX = (layer.offsetX || 0) + scrollX;
-              layer.offsetY = (layer.offsetY || 0) + scrollY;
+              layer.offsetX = (layer.offsetX || 0) + scrollX - simCameraDeltaX * (1 - parallaxX) * 0.5;
+              layer.offsetY = (layer.offsetY || 0) + scrollY - simCameraDeltaY * (1 - parallaxY) * 0.5;
 
               // keep offsets bounded when looping (wrap uses canvas bounds + buffer)
               if (layer.LOOP_X) {

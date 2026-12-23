@@ -15,8 +15,10 @@ multiplayer 2D build/break game using a custom canvas engine and a Python backen
 - **Weather editor** – define multi‑layered world weather with parallax,
   scrolling and looping effects using a new web UI (`/weather-editor.html`).
   The editor now supports a global background color and layers that can be
-  simple solid fills or basic shapes (rectangles/circles) in addition to atlas
-  textures.  Backgrounds are identified by their own `BACKGROUND_ID` field.
+  hidden individually, or be simple solid fills or basic shapes
+  (rectangles/circles) in addition to atlas textures. Web and s&box clients
+  share the same color and camera-relative parallax behavior. Backgrounds are
+  identified by their own `BACKGROUND_ID` field.
 - **World editor** – edit foreground blocks and wallpaper tiles in saved worlds,
   resize worlds, toggle layer or block-type visibility, and add or erase trees,
   dropped items, and gems. Drag entity tools across the canvas, set a random gem

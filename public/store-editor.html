@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Pixelverse Store Editor</title>
-    <link rel="stylesheet" href="/styles/store-editor.css?v=3" />
+    <link rel="stylesheet" href="/styles/store-editor.css?v=4" />
   </head>
   <body>
     <nav class="editorSwitcher" aria-label="Editor Switcher">
@@ -26,7 +26,7 @@
       <header class="toolbar panel">
         <div>
           <h1>Store Editor</h1>
-          <p>Add single items or bundles of blocks and seeds. Players spend gems to buy an entire entry.</p>
+          <p>Add single items, fixed bundles, or weighted loot bundles. Loot bundles award a chosen number of different item types without repeats.</p>
         </div>
         <div class="toolbarActions">
           <button id="reloadBtn" class="secondary" type="button">Reload</button>
@@ -68,8 +68,18 @@
             <label>Shop description
               <textarea id="descriptionInput" maxlength="500" rows="3" placeholder="Optional details shown to players"></textarea>
             </label>
-            <label id="bundleCountField" hidden>Quantity in bundle
+            <label id="bundleCountField" hidden>Quantity per selected item
               <input id="bundleCountInput" type="number" min="1" max="999" step="1" value="1" />
+            </label>
+            <label id="bundleModeField" hidden>Bundle contents
+              <select id="bundleModeSelect">
+                <option value="fixed">Give every listed item</option>
+                <option value="loot">Loot bundle (random picks)</option>
+              </select>
+            </label>
+            <label id="bundleSelectionCountField" hidden>Different item types per opening
+              <input id="bundleSelectionCountInput" type="number" min="1" max="100" step="1" value="1" />
+              <small>Each opening selects this many different options, then grants each option's quantity.</small>
             </label>
             <label>Price in gems
               <input id="priceInput" type="number" min="0" max="999999999" step="1" value="0" />
@@ -80,7 +90,8 @@
           </div>
         </div>
         <div id="bundleDraftPanel" class="bundleDraftPanel" hidden>
-          <h3>Bundle contents</h3>
+          <h3 id="bundleDraftHeading">Bundle contents</h3>
+          <p id="bundleChanceHelp" class="muted" hidden>Higher chance weight means more likely; 0 excludes an option. All options default to equal weight, and selected item types cannot repeat.</p>
           <ul id="bundleDraftList"></ul>
           <p id="bundleDraftEmpty" class="muted">Choose an item and add it to this bundle.</p>
         </div>
@@ -98,6 +109,6 @@
         <p id="emptyMessage" class="emptyMessage">No store entries yet. Add an item or create a bundle above.</p>
       </section>
     </main>
-    <script src="/store-editor.js?v=3"></script>
+    <script src="/store-editor.js?v=5"></script>
   </body>
 </html>

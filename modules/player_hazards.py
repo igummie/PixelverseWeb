@@ -306,7 +306,7 @@ def _radial_bounce_velocity(
     if length <= 1e-9:
         return 0.0, 0.0
 
-    speed = _bounce_speed(_bounded_stat(strength, 0.0, 0.0, 100.0))
+    speed = _bounce_speed(_bounded_stat(strength, 0.0, 0.0, 200.0))
     return direction_x / length * speed, direction_y / length * speed
 
 

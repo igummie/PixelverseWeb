@@ -22,70 +22,82 @@
         {
           "itemType": "seed",
           "itemId": 43,
-          "count": 5,
+          "count": 1,
+          "chanceWeight": 1,
           "name": "WHITE_BLOCK Seed"
         },
         {
           "itemType": "seed",
           "itemId": 44,
-          "count": 5,
+          "count": 1,
+          "chanceWeight": 1,
           "name": "RED_BLOCK Seed"
         },
         {
           "itemType": "seed",
           "itemId": 45,
-          "count": 5,
+          "count": 1,
+          "chanceWeight": 1,
           "name": "ORANGE_BLOCK Seed"
         },
         {
           "itemType": "seed",
           "itemId": 46,
-          "count": 5,
+          "count": 1,
+          "chanceWeight": 1,
           "name": "YELLOW_BLOCK Seed"
         },
         {
           "itemType": "seed",
           "itemId": 47,
-          "count": 5,
+          "count": 1,
+          "chanceWeight": 1,
           "name": "GREEN_BLOCK Seed"
         },
         {
           "itemType": "seed",
           "itemId": 48,
-          "count": 5,
+          "count": 1,
+          "chanceWeight": 1,
           "name": "TEAL_BLOCK Seed"
         },
         {
           "itemType": "seed",
           "itemId": 49,
-          "count": 5,
+          "count": 1,
+          "chanceWeight": 1,
           "name": "BLUE_BLOCK Seed"
         },
         {
           "itemType": "seed",
           "itemId": 50,
-          "count": 5,
+          "count": 1,
+          "chanceWeight": 1,
           "name": "PURPLE_BLOCK Seed"
         },
         {
           "itemType": "seed",
           "itemId": 51,
-          "count": 5,
+          "count": 1,
+          "chanceWeight": 1,
           "name": "GREY_BLOCK Seed"
         },
         {
           "itemType": "seed",
           "itemId": 52,
-          "count": 5,
+          "count": 1,
+          "chanceWeight": 1,
           "name": "BLACK_BLOCK Seed"
         },
         {
           "itemType": "seed",
           "itemId": 53,
-          "count": 5,
+          "count": 1,
+          "chanceWeight": 1,
           "name": "BROWN_BLOCK Seed"
         }
-      ]
+      ],
+      "selectionCount": 3
     }
   ]
 }
