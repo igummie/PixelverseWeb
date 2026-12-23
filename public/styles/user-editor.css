@@ -54,7 +54,7 @@ button.secondary { background: #273642; border-color: #425361; }
 
 .editor {
   width: min(1200px, calc(100% - 28px));
-  margin: 20px auto;
+  margin: 64px auto 20px;
 }
 
 .panel {

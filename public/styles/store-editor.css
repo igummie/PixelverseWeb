@@ -17,7 +17,7 @@ button.secondary { background: #273642; border-color: #425361; }
 .editorSwitcher { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px clamp(12px, 3vw, 36px); border-bottom: 1px solid #283744; }
 .editorSwitcher a { color: #bfd0dc; text-decoration: none; background: #192630; border: 1px solid #344552; border-radius: 999px; padding: 7px 12px; }
 .editorSwitcher a.active { color: white; background: #2577a8; border-color: #3b94c5; }
-.editor { width: min(1200px, calc(100% - 28px)); margin: 20px auto; }
+.editor { width: min(1200px, calc(100% - 28px)); margin: 64px auto 20px; }
 .panel { border: 1px solid #31424f; border-radius: 12px; background: rgba(25, 37, 47, .96); box-shadow: 0 12px 32px rgba(0, 0, 0, .22); }
 .toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 14px; padding: 17px 20px; }
 h1, h2, p { margin-top: 0; }
